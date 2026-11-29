@@ -40,6 +40,9 @@ Deno.serve(async (req) => {
   const today = new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris" }).format(new Date());
 
   if (!test && !force) {
+    // Jamais avant 7 h 30, heure de Paris (la tâche tourne à 5 h 30 et 6 h 30 UTC pour couvrir l'heure d'été et d'hiver)
+    const hhmm = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
+    if (hhmm < "07:25") return Response.json({ skipped: "trop tôt (" + hhmm + ")" });
     const { data: done } = await db.from("alert_log").select("day").eq("day", today).maybeSingle();
     if (done) return Response.json({ skipped: "déjà fait aujourd'hui" });
   }
