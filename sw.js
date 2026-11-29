@@ -1,7 +1,7 @@
 /* Service worker : appli installable, fonctionnement hors ligne, contrôle des alertes en arrière-plan (Android/Chrome). */
 importScripts('alerts.js');
 
-const VERSION = 'meteo-v3';
+const VERSION = 'meteo-v4';
 const SHELL = ['./', 'index.html', 'alerts.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -36,25 +36,11 @@ self.addEventListener('fetch', e => {
   }
 });
 
-async function backgroundCheck() {
-  const byPlace = {};
-  for (const p of PLACES) {
-    try { byPlace[p.id] = computeAlerts(p, await fetchPlace(p)); } catch (e) {}
-  }
-  await notifyAlerts(self.registration, byPlace);
-}
-
-// Synchronisation périodique (Chrome Android, appli installée)
-self.addEventListener('periodicsync', e => {
-  if (e.tag === 'meteo-check') e.waitUntil(backgroundCheck());
-});
-
-// Prêt pour de vraies notifications push si un serveur est branché plus tard
+// Notification envoyée chaque matin par le serveur (Supabase) quand il y a gel ou neige
 self.addEventListener('push', e => {
   let d = {};
-  try { d = e.data ? e.data.json() : {}; } catch (err) {}
-  if (d.title) e.waitUntil(self.registration.showNotification(d.title, { body: d.body || '', icon: 'icons/icon-192.png' }));
-  else e.waitUntil(backgroundCheck());
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Météo Maison', { body: d.body || 'Nouvelle alerte météo', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: d.tag || 'meteo' }));
 });
 
 self.addEventListener('notificationclick', e => {

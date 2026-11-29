@@ -523,6 +523,22 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet()
 let ty = null; $('#pane').addEventListener('touchstart', e => { ty = $('#pane').scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
 $('#pane').addEventListener('touchend', e => { if (ty != null && e.changedTouches[0].clientY - ty > 90) closeSheet(); ty = null; });
 
+/* ---------- Notifications push (envoyées chaque matin par le serveur) ---------- */
+const PUSH_API = 'https://utjhrzqkacwpugyclhyx.supabase.co/functions/v1/subscribe';
+const VAPID = 'BLYgFH1Q6zg5tIg900UIQbQT8QkHlKxrXL68arKcHZPhdAiG3q-koS1brYPCHymbKHZQZlxq5FDdwsxyOOgUycI';
+const b64 = s => { const p = '='.repeat((4 - s.length % 4) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+async function pushSub() { try { const r = await navigator.serviceWorker.ready; return r.pushManager ? await r.pushManager.getSubscription() : null; } catch (e) { return null; } }
+async function subscribePush() {
+  if (!('serviceWorker' in navigator) || typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
+  try {
+    const r = await navigator.serviceWorker.ready;
+    if (!r.pushManager) return false;
+    const sub = (await r.pushManager.getSubscription()) || (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) }));
+    const res = await fetch(PUSH_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subscription: sub.toJSON(), prefs: await prefsGet() }) });
+    return res.ok;
+  } catch (e) { return false; }
+}
+
 /* ---------- Réglages des alertes ---------- */
 async function openSettings() {
   const prefs = await prefsGet();
@@ -530,22 +546,24 @@ async function openSettings() {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
   let status;
-  if (perm === 'granted') status = '<span style="color:var(--ok)">●</span><span>Notifications activées sur cet appareil.</span>';
+  const sub = perm === 'granted' ? await pushSub() : null;
+  if (perm === 'granted' && sub) status = '<span style="color:var(--ok)">●</span><span>Alertes du matin activées sur ce téléphone, même appli fermée.</span>';
+  else if (perm === 'granted') status = '<span style="color:var(--sun)">●</span><span>Notifications autorisées, mais ce téléphone n\u2019est pas encore inscrit aux alertes du matin.</span>';
   else if (perm === 'denied') status = '<span style="color:var(--warn)">●</span><span>Notifications refusées. Réactivez-les dans Réglages › Notifications › Météo Maison.</span>';
   else if (perm === 'unsupported' && ios && !standalone) status = '<span style="color:var(--sun)">●</span><span>Sur iPhone, installez d’abord l’appli : bouton Partager › « Sur l’écran d’accueil », puis ouvrez-la depuis l’icône.</span>';
   else if (perm === 'unsupported') status = '<span style="color:var(--warn)">●</span><span>Ce navigateur ne gère pas les notifications.</span>';
   else status = '<span style="color:var(--sun)">●</span><span>Notifications pas encore autorisées.</span>';
   const sw = (pid, type, lbl) => `<label class="switch"><span>${lbl}</span><input type="checkbox" data-pref="${pid}-${type}" ${prefs[pid + '-' + type] === false ? '' : 'checked'}></label>`;
   const active = PLACES.flatMap(p => (ALERTS[p.id] || []).map(a => `<li>${a.level === 'tomorrow' ? p.short + ' · ' : ''}${a.title} — ${a.body}</li>`)).join('');
-  $('#pane').innerHTML = `<div class="grab"></div><div class="sheet-head"><h3 id="sheetTitle">Alertes<small>Gel sous 0 °C et neige dans la journée</small></h3><button class="icon-btn" data-close aria-label="Fermer">${ICO.close}</button></div>
+  $('#pane').innerHTML = `<div class="grab"></div><div class="sheet-head"><h3 id="sheetTitle">Alertes<small>Une notification le matin s'il gèle ou s'il neige</small></h3><button class="icon-btn" data-close aria-label="Fermer">${ICO.close}</button></div>
     <div class="status">${status}</div>
-    <div class="row-btns">${perm === 'default' ? '<button class="chip primary" id="btnPerm">Activer les notifications</button>' : ''}${perm === 'granted' ? '<button class="chip" id="btnTest">Envoyer une notification test</button>' : ''}</div>
+    <div class="row-btns">${perm === 'default' || (perm === 'granted' && !sub) ? '<button class="chip primary" id="btnPerm">Activer les notifications</button>' : ''}${perm === 'granted' ? '<button class="chip" id="btnTest">Envoyer une notification test</button>' : ''}</div>
     <h4 class="sec-title">En ce moment</h4>${active ? `<ul class="panel" style="margin:0;padding-left:34px">${active}</ul>` : '<p class="panel" style="margin:0">Aucune alerte gel ou neige pour le moment.</p>'}
     <h4 class="sec-title">Me prévenir pour</h4><div class="panel" style="padding:4px 16px">
       ${sw('andiol', 'frost', 'Gel à Saint-Andiol')}${sw('bauzon', 'frost', 'Gel à La Croix de Bauzon')}${sw('andiol', 'snow', 'Neige à Saint-Andiol')}${sw('bauzon', 'snow', 'Neige à La Croix de Bauzon')}</div>
-    <details class="help"><summary>Quand les alertes arrivent-elles ?</summary><p>Une notification par type, par lieu et par jour : « gel en cours » quand la température passe sous 0 °C, « gel prévu » quand les prochaines 24 h descendent sous 0 °C, et « neige aujourd'hui » dès que de la neige est prévue d'ici ce soir. L'appli vérifie à chaque ouverture puis toutes les 15 minutes tant qu'elle est ouverte ; sur Android (Chrome), elle vérifie aussi en arrière-plan. Sur iPhone, Apple n'autorise pas une appli web à se réveiller seule : pour être prévenu appli fermée, il faut un petit service d'envoi (push) en complément.</p></details>`;
-  $('#pane').querySelectorAll('[data-pref]').forEach(i => i.addEventListener('change', async () => { const pr = await prefsGet(); pr[i.dataset.pref] = i.checked; await prefsSet(pr); }));
-  const bp = $('#btnPerm'); bp && bp.addEventListener('click', async () => { try { await Notification.requestPermission(); } catch (e) {} await registerPeriodic(); openSettings(); checkNotify(); });
+    <details class="help"><summary>Quand les alertes arrivent-elles ?</summary><p>Chaque matin vers 7 h (8 h en été), le serveur regarde la météo des deux lieux. S'il va geler dans les prochaines 24 heures ou s'il doit neiger dans la journée, vous recevez une seule notification qui résume tout, même appli fermée et téléphone verrouillé. Les jours sans gel ni neige, rien n'est envoyé. Dans l'appli, le bandeau d'alertes reste à jour en permanence.</p></details>`;
+  $('#pane').querySelectorAll('[data-pref]').forEach(i => i.addEventListener('change', async () => { const pr = await prefsGet(); pr[i.dataset.pref] = i.checked; await prefsSet(pr); subscribePush(); }));
+  const bp = $('#btnPerm'); bp && bp.addEventListener('click', async () => { try { await Notification.requestPermission(); } catch (e) {} const ok = await subscribePush(); toast(ok ? 'Alertes du matin activées' : 'Inscription impossible pour l\u2019instant'); openSettings(); });
   const bt = $('#btnTest'); bt && bt.addEventListener('click', async () => { try { const r = await navigator.serviceWorker.ready; await r.showNotification('Météo Maison', { body: 'Les notifications fonctionnent ✓', icon: 'icons/icon-192.png' }); } catch (e) { toast('Impossible d’envoyer la notification.'); } });
   openSheet();
 }
@@ -601,7 +619,7 @@ async function load(manual) {
   try {
     const res = await Promise.all(PLACES.map(p => fetchPlace(p)));
     PLACES.forEach((p, k) => DATA[p.id] = res[k]);
-    const ts = Date.now(); ls.set(STORE, { ts, data: DATA }); stamp(ts); renderAll(); checkNotify();
+    const ts = Date.now(); ls.set(STORE, { ts, data: DATA }); stamp(ts); renderAll();
     if (manual) toast('Météo actualisée');
   } catch (e) {
     const c = ls.get(STORE, null);
@@ -609,13 +627,6 @@ async function load(manual) {
     if (c) stamp(c.ts, true); else $('#updated').textContent = 'Connexion impossible';
     if (manual) toast('Pas de connexion, données gardées en mémoire');
   } finally { loading = false; $('#btnRefresh').classList.remove('spin'); }
-}
-async function checkNotify() {
-  if (!('serviceWorker' in navigator)) return;
-  try { const r = await navigator.serviceWorker.ready; await notifyAlerts(r, ALERTS); } catch (e) {}
-}
-async function registerPeriodic() {
-  try { const r = await navigator.serviceWorker.ready; if ('periodicSync' in r) await r.periodicSync.register('meteo-check', { minInterval: 60 * 60e3 }); } catch (e) {}
 }
 $('#btnRefresh').addEventListener('click', () => load(true));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { const c = ls.get(STORE, null); if (!c || Date.now() - c.ts > 5 * 60e3) load(); } });
@@ -625,7 +636,7 @@ setInterval(() => { if (!document.hidden) load(); }, 15 * 60e3);
 const cached = ls.get(STORE, null);
 if (cached) { DATA = cached.data; stamp(cached.ts); try { renderAll(); } catch (e) {} }
 show(location.hash.slice(1) || 'meteo');
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').then(() => registerPeriodic()).catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').then(() => subscribePush()).catch(() => {});
 load();
 }
 </script>
