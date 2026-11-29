@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0a1024"/>
+      <stop offset="0.62" stop-color="#1d2d5c"/>
+      <stop offset="1" stop-color="#3a3f7a"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffe08a"/>
+      <stop offset="0.6" stop-color="#ffb347"/>
+      <stop offset="1" stop-color="#ff7a3d"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffb347" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#ffb347" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="m1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a64b0"/><stop offset="1" stop-color="#26356d"/>
+    </linearGradient>
+    <linearGradient id="m2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b3d7c"/><stop offset="1" stop-color="#121a3a"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <g fill="#fff" opacity=".7">
+    <circle cx="82" cy="78" r="3"/><circle cx="150" cy="128" r="2"/><circle cx="214" cy="62" r="2.5"/><circle cx="60" cy="190" r="2"/>
+  </g>
+  <circle cx="352" cy="176" r="150" fill="url(#glow)"/>
+  <circle cx="352" cy="176" r="78" fill="url(#sun)"/>
+  <path d="M-10 400 L150 236 L214 300 L300 196 L430 330 L522 270 L522 512 L-10 512 Z" fill="url(#m1)"/>
+  <path d="M150 236 L188 275 L170 268 L152 284 L134 266 L114 274 Z" fill="#eef3ff"/>
+  <path d="M300 196 L348 245 L326 238 L306 256 L288 236 L262 248 Z" fill="#ffffff"/>
+  <path d="M-10 452 C80 400 170 380 270 404 C360 426 440 400 522 372 L522 512 L-10 512 Z" fill="url(#m2)"/>
+  <g fill="#0b1430">
+    <path d="M112 470 C96 420 100 360 116 318 C132 360 136 420 122 470 Z"/>
+    <path d="M150 474 C140 440 142 404 152 380 C162 404 164 440 158 474 Z"/>
+  </g>
+  <g fill="#7fc4ff">
+    <path d="M410 386 c0 0 -14 18 -14 28 a14 14 0 0 0 28 0 c0 -10 -14 -28 -14 -28z"/>
+    <path d="M452 420 c0 0 -10 13 -10 20 a10 10 0 0 0 20 0 c0 -7 -10 -20 -10 -20z" opacity=".8"/>
+  </g>
+</svg>

@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Météo Maison</title>
+<meta name="theme-color" content="#070b16">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Météo Maison">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE   : calme, nocturne, précis — un instrument de bord qu'on consulte d'un coup d'œil.
+IDEA    : le hublot — chaque lieu est une fenêtre sur son ciel, teintée par le temps qu'il fait.
+PICTURE : deux grandes cartes-ciel (cyprès de Provence / crêtes du Tanargue) avec la température en très grand.
+COLOUR  : nuit profonde #070b16, ambre soleil #ffb347, bleu glace #7fc4ff, rouge alerte #ff6b5e.
+TYPE    : Outfit fin pour les chiffres, Inter pour le texte. Barre d'onglets en bas, au pouce.
+*/
+:root{
+  --bg:#070b16;--bg2:#0c1222;--panel:#111830;--panel2:#161f3b;--line:rgba(255,255,255,.08);
+  --ink:#eef2ff;--mute:#97a3c4;--dim:#6b7697;--sun:#ffb347;--ice:#7fc4ff;--frost:#a9dcff;--warn:#ff6b5e;--ok:#5fd6a4;
+  --r:22px;--sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom);
+  color-scheme:dark;
+}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.5 Inter,system-ui,-apple-system,sans-serif;overflow-x:clip;min-height:100dvh;
+  background:radial-gradient(120% 60% at 80% -10%,#1a2550 0%,transparent 60%),var(--bg)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+a{color:var(--ice)}
+.num{font-family:Outfit,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.wrap{max-width:1100px;margin:0 auto;padding:calc(var(--sat) + 14px) 16px calc(96px + var(--sab))}
+
+/* En-tête */
+header{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+header h1{font:500 26px/1.1 Outfit,sans-serif;margin:0;flex:1;letter-spacing:-.01em}
+header h1 small{display:block;font:400 13px/1.3 Inter,sans-serif;color:var(--mute);margin-top:3px}
+.icon-btn{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:var(--panel);border:1px solid var(--line);position:relative}
+.icon-btn svg{width:22px;height:22px}
+.icon-btn:focus-visible,.tab:focus-visible,.chip:focus-visible,.seg button:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+.icon-btn .dot{position:absolute;top:9px;right:9px;width:8px;height:8px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 2px var(--panel)}
+.spin svg{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Bandeau d'alertes */
+.alerts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.alert{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;font-size:14px;flex:1 1 260px;border:1px solid}
+.alert svg{width:22px;height:22px;flex:none}
+.alert b{font-weight:600}
+.alert.frost{background:rgba(127,196,255,.1);border-color:rgba(127,196,255,.35);color:#d9efff}
+.alert.snow{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.25)}
+.alert.now{box-shadow:inset 3px 0 0 var(--warn)}
+
+/* Cartes lieux */
+.cards{display:grid;gap:14px}
+@media(min-width:820px){.cards{grid-template-columns:1fr 1fr}}
+.card{position:relative;overflow:hidden;border-radius:var(--r);padding:18px 18px 14px;text-align:left;width:100%;
+  border:1px solid rgba(255,255,255,.1);isolation:isolate;transition:transform .2s}
+.card:active{transform:scale(.985)}
+.card .deco{position:absolute;inset:auto 0 0 0;height:62%;z-index:-1;opacity:.55;pointer-events:none}
+.card .deco svg{width:100%;height:100%;display:block}
+.sky-clear-day{background:linear-gradient(160deg,#2a63c9 0%,#1c3f8a 55%,#14295c 100%)}
+.sky-clear-night{background:linear-gradient(160deg,#151d4a 0%,#0d1433 60%,#090d22 100%)}
+.sky-cloud-day{background:linear-gradient(160deg,#4a5c84 0%,#2c3a5e 60%,#1b2542 100%)}
+.sky-cloud-night{background:linear-gradient(160deg,#252c48 0%,#171d33 60%,#0e1222 100%)}
+.sky-rain{background:linear-gradient(160deg,#34466b 0%,#1f2b48 60%,#121a30 100%)}
+.sky-snow{background:linear-gradient(160deg,#6f86a8 0%,#40557a 55%,#24324f 100%)}
+.sky-storm{background:linear-gradient(160deg,#3b2f5c 0%,#211a3a 60%,#120e22 100%)}
+.sky-fog{background:linear-gradient(160deg,#5a6478 0%,#363d4f 60%,#1f2432 100%)}
+.card-top{display:flex;justify-content:space-between;gap:10px}
+.card h2{font:500 21px/1.15 Outfit,sans-serif;margin:0}
+.card .sub{font-size:13px;color:rgba(238,242,255,.72)}
+.card-top>svg.w{width:78px;height:78px;flex:none;margin:-6px -4px 0 0;filter:drop-shadow(0 6px 14px rgba(0,0,0,.35))}
+.hero{display:flex;align-items:flex-end;gap:14px;margin:4px 0 8px}
+.temp{font:200 clamp(68px,20vw,92px)/.9 Outfit,sans-serif;letter-spacing:-.04em}
+.temp sup{font-size:.38em;font-weight:300;vertical-align:top;position:relative;top:.25em;margin-left:2px}
+.hero .cond{padding-bottom:8px}
+.hero .cond b{display:block;font:500 17px/1.2 Outfit,sans-serif}
+.hero .cond span{font-size:13px;color:rgba(238,242,255,.75)}
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:6px 0 12px}
+.fact{background:rgba(7,11,22,.32);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:12px;padding:8px 6px;text-align:center}
+.fact small{display:block;font-size:11px;color:rgba(238,242,255,.7);white-space:nowrap}
+.fact b{font:500 15px/1.25 Outfit,sans-serif;white-space:nowrap;display:inline-flex;align-items:center;gap:3px}
+.fact svg{width:13px;height:13px}
+.mini{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;border-top:1px solid rgba(255,255,255,.12);padding-top:10px}
+.mini div{text-align:center;font-size:12px;color:rgba(238,242,255,.75)}
+.mini svg{width:28px;height:28px;display:block;margin:2px auto}
+.mini b{font:500 15px Outfit,sans-serif;color:var(--ink)}
+.more{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:13px;color:rgba(238,242,255,.8)}
+.more span:last-child{display:inline-flex;align-items:center;gap:4px;font-weight:500;color:var(--ink)}
+.tag{display:inline-block!important;margin-top:4px;padding:2px 9px;border-radius:99px;background:rgba(255,179,71,.2);color:#ffd59a!important;font-size:11px!important;font-weight:600}
+
+/* Sections */
+.view{display:none;animation:fade .25s ease}
+.view.on{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.sec-title{font:500 20px/1.2 Outfit,sans-serif;margin:22px 0 10px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.note{font-size:13px;color:var(--mute)}
+.seg{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px;overflow-x:auto}
+.seg button{flex:1 0 auto;min-height:38px;padding:6px 12px;border-radius:10px;font-size:14px;color:var(--mute);white-space:nowrap}
+.seg button.on{background:var(--panel2);color:var(--ink);box-shadow:0 1px 0 rgba(255,255,255,.06) inset}
+
+/* Radar */
+.radar-box{position:relative;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:var(--bg2);height:calc(100dvh - 300px - var(--sat) - var(--sab));min-height:380px;margin-top:10px}
+.radar-box iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.row-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);font-size:14px;text-decoration:none;color:var(--ink)}
+.chip svg{width:18px;height:18px}
+.chip.primary{background:var(--sun);color:#1b1206;border-color:transparent;font-weight:600}
+
+/* Pluie */
+.rain-grid{display:grid;grid-template-columns:auto repeat(2,minmax(0,1fr));gap:0;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:var(--panel)}
+.rain-grid>div{padding:12px 14px;border-bottom:1px solid var(--line)}
+.rain-grid .h{font-size:13px;color:var(--mute);font-weight:500}
+.rain-grid .l{font-size:14px;color:var(--mute);display:flex;align-items:center}
+.rain-grid .vc{text-align:right}.rain-grid .v{display:block;text-align:right;font:300 28px/1.1 Outfit,sans-serif;white-space:nowrap}
+.rain-grid .v small{font-size:14px;color:var(--mute);margin-left:3px}
+.rain-grid .hh{text-align:right}
+.rain-grid>div:nth-last-child(-n+3){border-bottom:0}
+.rain-grid .fc .v,.rain-grid .fc{color:var(--ice)}
+.bars-card{margin-top:12px}
+.bars-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:10px}
+.bars-head b{font:500 17px Outfit,sans-serif}
+.bars{display:flex;align-items:flex-end;gap:2px;height:120px;border-bottom:1px solid var(--line);position:relative}
+.bars i{flex:1;background:linear-gradient(#7fc4ff,#3f7fd6);border-radius:3px 3px 0 0;min-height:1px;position:relative}
+.bars i.prev{background:rgba(127,196,255,.28)}
+.bars i.fut{background:repeating-linear-gradient(45deg,rgba(127,196,255,.55) 0 3px,rgba(127,196,255,.2) 3px 6px)}
+.bars i.today{background:linear-gradient(#ffd08a,#ff9a3d)}
+.bars-axis{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-top:4px}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--mute);margin-top:8px}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;background:var(--c)}
+.hbars{display:flex;align-items:flex-end;gap:2px;height:60px;border-bottom:1px solid var(--line)}
+.hbars i{flex:1;background:#5a9be6;border-radius:2px 2px 0 0;min-height:1px}
+
+/* Webcam */
+.cam{position:relative;border-radius:var(--r);overflow:hidden;background:#000 linear-gradient(160deg,#1a2550,#0b1024);aspect-ratio:16/9;border:1px solid var(--line);display:grid;place-items:center;text-align:center}
+.cam img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cam .live{position:absolute;top:12px;left:12px;background:rgba(0,0,0,.55);padding:4px 10px;border-radius:99px;font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px}
+.cam .live::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--warn);animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.25}}
+.cam .ph{padding:24px;max-width:420px}
+.cam .ph svg{width:46px;height:46px;opacity:.7}
+.field{display:flex;gap:8px;margin-top:10px}
+.field input{flex:1;min-height:44px;font-size:16px;border-radius:12px;border:1px solid var(--line);background:var(--bg2);color:var(--ink);padding:8px 12px}
+.field input:focus{outline:2px solid var(--sun);outline-offset:1px}
+details.help{margin-top:10px;font-size:14px;color:var(--mute)}
+details.help summary{cursor:pointer;color:var(--ink);min-height:32px}
+
+/* Barre d'onglets */
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;justify-content:center;
+  padding:8px 10px calc(8px + var(--sab));background:rgba(9,13,27,.82);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--line)}
+nav.tabs .in{display:grid;grid-template-columns:repeat(4,1fr);width:100%;max-width:560px}
+.tab{display:flex;flex-direction:column;align-items:center;gap:2px;min-height:50px;font-size:11px;font-weight:500;color:var(--dim);border-radius:12px}
+.tab svg{width:25px;height:25px}
+.tab.on{color:var(--sun)}
+
+/* Feuille détail */
+.sheet{position:fixed;inset:0;z-index:40;display:none}
+.sheet.open{display:block}
+.sheet .bd{position:absolute;inset:0;background:rgba(0,0,0,.55);animation:fadeIn .2s}
+.sheet .pane{position:absolute;left:0;right:0;bottom:0;top:calc(var(--sat) + 10px);margin:0 auto;max-width:720px;background:var(--bg2);border-radius:26px 26px 0 0;border:1px solid var(--line);
+  overflow-y:auto;overscroll-behavior:contain;padding:0 16px calc(28px + var(--sab));animation:up .32s cubic-bezier(.2,.8,.2,1)}
+@keyframes up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}@keyframes fadeIn{from{opacity:0}}
+.sheet-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;padding:12px 0 10px;background:linear-gradient(var(--bg2) 75%,transparent)}
+.sheet-head h3{flex:1;margin:0;font:500 20px/1.2 Outfit,sans-serif}
+.sheet-head h3 small{display:block;font:400 13px Inter,sans-serif;color:var(--mute)}
+.grab{width:40px;height:5px;border-radius:9px;background:rgba(255,255,255,.18);margin:8px auto 0}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media(min-width:560px){.stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px}
+.stat small{display:block;font-size:12px;color:var(--mute)}
+.stat b{font:400 22px/1.2 Outfit,sans-serif;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.stat em{font-style:normal;font-size:12px;color:var(--mute)}
+.compass{width:22px;height:22px;flex:none}
+.hours{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px;scrollbar-width:none}
+.hours::-webkit-scrollbar{display:none}
+.hour{flex:0 0 60px;scroll-snap-align:start;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px 4px;font-size:12px;color:var(--mute)}
+.hour.now{background:var(--panel2);border-color:rgba(255,179,71,.45)}
+.hour svg{width:30px;height:30px;display:block;margin:4px auto}
+.hour b{display:block;font:500 17px Outfit,sans-serif;color:var(--ink)}
+.hour .p{color:var(--ice);min-height:18px}
+.days{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.day{border-bottom:1px solid var(--line)}
+.day:last-child{border-bottom:0}
+.day>button{width:100%;display:grid;grid-template-columns:96px 32px 40px 36px minmax(0,1fr) 36px;align-items:center;gap:6px;padding:10px 12px;min-height:56px;text-align:left}
+.day .dn{font-weight:500}
+.day .dn small{display:block;font-size:11px;color:var(--dim);font-weight:400}
+.day svg.w{width:32px;height:32px}
+.day .pp{font-size:12px;color:var(--ice);text-align:center}
+.day .lo,.day .hi{font:400 17px Outfit,sans-serif;text-align:right}
+.day .lo{color:var(--mute)}
+.range{height:6px;border-radius:9px;background:rgba(255,255,255,.07);position:relative}
+.range i{position:absolute;top:0;bottom:0;border-radius:9px}
+.day .ex{display:none;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0 12px 12px}
+.day.open .ex{display:grid}
+.day .ex div{background:var(--bg2);border-radius:12px;padding:8px 10px;font-size:12px;color:var(--mute)}
+.day .ex b{display:block;font:500 15px Outfit,sans-serif;color:var(--ink);white-space:nowrap}
+@media(max-width:380px){.day>button{grid-template-columns:84px 28px 34px 32px minmax(0,1fr) 32px;padding:10px 8px}}
+
+/* Réglages */
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);min-height:52px}
+.switch:last-child{border-bottom:0}
+.switch input{appearance:none;width:51px;height:31px;border-radius:99px;background:#2a3352;position:relative;flex:none;cursor:pointer;transition:background .2s}
+.switch input::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;transition:transform .2s}
+.switch input:checked{background:var(--ok)}
+.switch input:checked::after{transform:translateX(20px)}
+.switch input:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+.status{display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:14px;background:var(--panel2);font-size:14px}
+.toast{position:fixed;left:50%;bottom:calc(90px + var(--sab));transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:10px 16px;border-radius:14px;font-size:14px;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.4);display:none;max-width:90vw}
+.skel{height:300px;border-radius:var(--r);background:linear-gradient(90deg,var(--panel) 0%,var(--panel2) 50%,var(--panel) 100%);background-size:200% 100%;animation:sk 1.4s infinite}
+@keyframes sk{to{background-position:-200% 0}}
+footer{margin-top:24px;font-size:12px;color:var(--dim);text-align:center}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Météo Maison<small id="updated">Chargement…</small></h1>
+    <button class="icon-btn" id="btnRefresh" aria-label="Actualiser"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg></button>
+    <button class="icon-btn" id="btnBell" aria-label="Alertes et notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="dot" id="bellDot" hidden></span></button>
+  </header>
+
+  <!-- MÉTÉO -->
+  <section class="view on" id="v-meteo">
+    <div class="alerts" id="alerts"></div>
+    <div class="cards" id="cards"><div class="skel"></div><div class="skel"></div></div>
+  </section>
+
+  <!-- RADAR -->
+  <section class="view" id="v-radar">
+    <div class="seg" id="segLayer" role="tablist" aria-label="Couche">
+      <button class="on" data-v="radar">Radar pluie</button><button data-v="rain">Pluie prévue</button><button data-v="wind">Vent</button><button data-v="temp">Temp.</button>
+    </div>
+    <div class="seg" id="segZone" style="margin-top:8px" aria-label="Zone">
+      <button class="on" data-v="both">Les deux</button><button data-v="andiol">Saint-Andiol</button><button data-v="bauzon">Bauzon</button>
+    </div>
+    <div class="radar-box"><iframe id="radarFrame" title="Carte radar météo" loading="lazy" allow="fullscreen"></iframe></div>
+    <p class="note">Faites glisser le curseur de temps en bas de la carte pour voir la pluie arriver. Données radar et carte : Windy.</p>
+  </section>
+
+  <!-- PLUIE -->
+  <section class="view" id="v-pluie">
+    <h2 class="sec-title" style="margin-top:4px">Pluviométrie cumulée</h2>
+    <div class="rain-grid" id="rainGrid"></div>
+    <div id="rainBars"></div>
+    <p class="note" style="margin-top:12px">Cumuls estimés à partir des analyses et prévisions météo (Open-Meteo), pas d'un pluviomètre sur place : ils peuvent différer de quelques millimètres d'une station locale.</p>
+  </section>
+
+  <!-- WEBCAM -->
+  <section class="view" id="v-webcam">
+    <h2 class="sec-title" style="margin-top:4px">Webcam · La Croix de Bauzon</h2>
+    <div class="cam" id="cam"></div>
+    <div class="row-btns">
+      <a class="chip primary" href="https://croixdebauzon.com/webcam.html" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>Plein écran sur le site</a>
+      <button class="chip" id="camReload" type="button">Relancer le direct</button>
+      <a class="chip" href="https://www.skiinfo.fr/massif-central/la-croix-de-bauzon/bulletin-neige" target="_blank" rel="noopener">Enneigement</a>
+    </div>
+    <p class="note">Flux vidéo de la station (IPCamLive). Si l'image reste noire ou affiche « offline », la caméra est en maintenance côté station.</p>
+  </section>
+
+  <footer>Données : Open-Meteo (Météo-France AROME/ARPEGE et autres modèles) · Radar : Windy</footer>
+</div>
+
+<nav class="tabs" aria-label="Sections"><div class="in">
+  <button class="tab on" data-t="meteo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="9" r="3.5"/><path d="M9 2v1.5M2 9h1.5M4 4l1 1M14 4l-1 1"/><path d="M8 20h9a4 4 0 0 0 .5-7.97A5 5 0 0 0 8.2 14 3 3 0 0 0 8 20z" fill="var(--bg)"/></svg>Météo</button>
+  <button class="tab" data-t="radar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/><circle cx="16" cy="15" r="1.2" fill="currentColor"/></svg>Radar</button>
+  <button class="tab" data-t="pluie"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11z"/><path d="M9.5 15a2.5 2.5 0 0 0 2.5 2.5" stroke-linecap="round"/></svg>Pluie</button>
+  <button class="tab" data-t="webcam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 18l6-9 4 5 3-3 5 7z"/><circle cx="17" cy="6" r="2"/></svg>Webcam</button>
+</div></nav>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="bd" data-close></div>
+  <div class="pane" id="pane"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="alerts.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const STORE = 'meteo-cache-v1';
+let DATA = {};
+let ALERTS = {};
+const ls = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+const f1 = n => (Math.round(n * 10) / 10).toLocaleString('fr-FR');
+const f0 = n => (Math.round(n) || 0).toLocaleString('fr-FR');
+const mm = n => n < 0.05 ? '0' : n < 10 ? f1(n) : f0(n);
+const DAYS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+const DAYS_L = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const pd = s => { const [y, m, d] = s.slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d); };
+const MON_S = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+const DIRS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'];
+const dirName = deg => DIRS[Math.round(deg / 22.5) % 16];
+
+/* ---------- Codes météo WMO ---------- */
+function wx(code) {
+  const m = {
+    0: ['Ciel dégagé', 'clear'], 1: ['Plutôt dégagé', 'partly'], 2: ['Éclaircies', 'partly'], 3: ['Couvert', 'cloud'],
+    45: ['Brouillard', 'fog'], 48: ['Brouillard givrant', 'fog'],
+    51: ['Bruine légère', 'drizzle'], 53: ['Bruine', 'drizzle'], 55: ['Bruine dense', 'drizzle'], 56: ['Bruine verglaçante', 'drizzle'], 57: ['Bruine verglaçante', 'drizzle'],
+    61: ['Pluie faible', 'rain'], 63: ['Pluie', 'rain'], 65: ['Forte pluie', 'rain'], 66: ['Pluie verglaçante', 'rain'], 67: ['Pluie verglaçante', 'rain'],
+    71: ['Neige faible', 'snow'], 73: ['Neige', 'snow'], 75: ['Forte neige', 'snow'], 77: ['Grains de neige', 'snow'],
+    80: ['Averses', 'rain'], 81: ['Averses', 'rain'], 82: ['Violentes averses', 'rain'], 85: ['Averses de neige', 'snow'], 86: ['Fortes averses de neige', 'snow'],
+    95: ['Orage', 'storm'], 96: ['Orage et grêle', 'storm'], 99: ['Orage et grêle', 'storm']
+  };
+  return m[code] || ['—', 'cloud'];
+}
+function skyClass(kind, day) {
+  if (kind === 'clear' || kind === 'partly') return day ? 'sky-clear-day' : 'sky-clear-night';
+  if (kind === 'cloud') return day ? 'sky-cloud-day' : 'sky-cloud-night';
+  if (kind === 'drizzle' || kind === 'rain') return 'sky-rain';
+  return 'sky-' + kind;
+}
+
+/* ---------- Icônes dessinées ---------- */
+const CLOUD = (x = 0, y = 0, s = 1, fill = 'url(#gc)') => `<path transform="translate(${x} ${y}) scale(${s})" d="M18 50h30a11 11 0 0 0 1.5-21.9A15 15 0 0 0 21 25.5 12.3 12.3 0 0 0 18 50z" fill="${fill}"/>`;
+const DEFS = `<defs><radialGradient id="gs" cx=".4" cy=".4" r=".7"><stop offset="0" stop-color="#ffe08a"/><stop offset=".7" stop-color="#ffb347"/><stop offset="1" stop-color="#ff8a3d"/></radialGradient><linearGradient id="gc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#c9d4ee"/></linearGradient><linearGradient id="gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b8c3dc"/><stop offset="1" stop-color="#7d8aa8"/></linearGradient><linearGradient id="gm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff6d6"/><stop offset="1" stop-color="#e9d79c"/></linearGradient></defs>`;
+const SUN = (cx = 32, cy = 32, r = 12) => {
+  let rays = '';
+  for (let a = 0; a < 360; a += 45) { const t = a * Math.PI / 180; rays += `<line x1="${cx + Math.cos(t) * (r + 5)}" y1="${cy + Math.sin(t) * (r + 5)}" x2="${cx + Math.cos(t) * (r + 10)}" y2="${cy + Math.sin(t) * (r + 10)}"/>`; }
+  return `<g stroke="#ffc35c" stroke-width="3.2" stroke-linecap="round">${rays}</g><circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#gs)"/>`;
+};
+const MOON = (cx = 32, cy = 30, r = 14) => `<path d="M${cx + r * .35} ${cy - r}A${r} ${r} 0 1 0 ${cx + r} ${cy + r * .55} ${r * .8} ${r * .8} 0 0 1 ${cx + r * .35} ${cy - r}z" fill="url(#gm)"/>`;
+function icon(kind, day = true) {
+  let g = '';
+  const drops = (c, n = 3, len = 7) => { let s = ''; for (let k = 0; k < n; k++) s += `<line x1="${24 + k * 9}" y1="${53 + (k % 2) * 3}" x2="${21 + k * 9}" y2="${53 + len + (k % 2) * 3}"/>`; return `<g stroke="${c}" stroke-width="3" stroke-linecap="round">${s}</g>`; };
+  switch (kind) {
+    case 'clear': g = day ? SUN(32, 32, 13) : MOON(30, 32, 15); break;
+    case 'partly': g = (day ? SUN(24, 24, 10) : MOON(24, 22, 11)) + CLOUD(4, 6, .95); break;
+    case 'cloud': g = CLOUD(-6, -4, .8, 'url(#gd)') + CLOUD(4, 6, .95); break;
+    case 'fog': g = CLOUD(2, -2, .95, 'url(#gd)') + `<g stroke="#c9d4ee" stroke-width="3.2" stroke-linecap="round"><line x1="12" y1="52" x2="52" y2="52"/><line x1="18" y1="59" x2="46" y2="59"/></g>`; break;
+    case 'drizzle': g = CLOUD(2, -4, .95) + drops('#7fc4ff', 3, 4); break;
+    case 'rain': g = CLOUD(2, -4, .95) + drops('#5aa8ff', 3, 8); break;
+    case 'snow': g = CLOUD(2, -4, .95) + `<g fill="#fff">${[24, 33, 42].map((x, k) => `<circle cx="${x}" cy="${55 + (k % 2) * 4}" r="2.8"/>`).join('')}<circle cx="28" cy="62" r="2.2"/><circle cx="38" cy="62" r="2.2"/></g>`; break;
+    case 'storm': g = CLOUD(2, -4, .95, 'url(#gd)') + `<path d="M34 44l-8 12h7l-4 9 11-14h-7l4-7z" fill="#ffc35c"/>`; break;
+  }
+  return `<svg viewBox="0 0 64 68" class="w" aria-hidden="true">${DEFS}${g}</svg>`;
+}
+const arrow = deg => `<svg viewBox="0 0 24 24" class="compass" style="transform:rotate(${deg + 180}deg)" aria-hidden="true"><path d="M12 3l5 15-5-3-5 3z" fill="currentColor"/></svg>`;
+const ICO = {
+  snow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M4.9 6l14.2 12M4.9 18L19.1 6M9 4l3 2 3-2M9 20l3-2 3 2"/></svg>',
+  frost: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/><path d="M12 16v-4"/></svg>',
+  chev: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>',
+  close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>'
+};
+const DECO = {
+  mountain: `<svg viewBox="0 0 400 160" preserveAspectRatio="none"><path d="M0 120L70 60l40 30 60-70 70 80 50-40 110 70v90H0z" fill="#0b1430" opacity=".6"/><path d="M170 20l22 25-12-4-10 9-9-10-13 6z" fill="#fff" opacity=".7"/><path d="M0 150c80-30 160-40 250-20s110 0 150-10v40H0z" fill="#070b16" opacity=".75"/></svg>`,
+  provence: `<svg viewBox="0 0 400 160" preserveAspectRatio="none"><path d="M0 130c60-30 140-40 220-25s130 5 180-10v65H0z" fill="#0b1430" opacity=".55"/><g fill="#070b16" opacity=".8"><path d="M300 160c-8-40-6-80 6-110 12 30 13 70 6 110z"/><path d="M330 160c-6-30-5-58 4-80 9 22 10 50 4 80z"/><path d="M60 160c-5-24-4-46 3-62 7 16 8 38 3 62z"/></g><path d="M0 155c100-20 250-25 400-5v10H0z" fill="#070b16" opacity=".8"/></svg>`
+};
+
+/* ---------- Calculs ---------- */
+function rainStats(d) {
+  const i = hourIndex(d), P = d.hourly.precipitation;
+  const sum = (a, b) => { let s = 0; for (let k = Math.max(0, a); k <= b; k++) s += P[k] || 0; return s; };
+  const month = d.current.time.slice(0, 7);
+  const m0 = d.hourly.time.findIndex(t => t.slice(0, 7) === month);
+  let next = 0; for (let k = i + 1; k < Math.min(P.length, i + 169); k++) next += P[k] || 0;
+  return { h24: sum(i - 23, i), d7: sum(i - 167, i), month: sum(m0, i), next, monthName: MONTHS[+month.slice(5, 7) - 1] };
+}
+function todayIdx(d) { return d.daily.time.indexOf(d.current.time.slice(0, 10)); }
+
+/* ---------- Rendu : cartes ---------- */
+function renderCards() {
+  const html = PLACES.map(p => {
+    const d = DATA[p.id];
+    if (!d) return `<div class="panel">${p.name} : données indisponibles pour l'instant.</div>`;
+    const c = d.current, [label, kind] = wx(c.weather_code), day = !!c.is_day, ti = todayIdx(d), i = hourIndex(d);
+    const mistral = p.id === 'andiol' && c.wind_speed_10m >= 25 && (c.wind_direction_10m >= 300 || c.wind_direction_10m <= 30);
+    const mini = [1, 2, 3, 4, 5, 6].map(k => {
+      const j = i + k; if (j >= d.hourly.time.length) return '';
+      return `<div>${+d.hourly.time[j].slice(11, 13)} h${icon(wx(d.hourly.weather_code[j])[1], !!d.hourly.is_day[j])}<b class="num">${f0(d.hourly.temperature_2m[j])}°</b></div>`;
+    }).join('');
+    return `<button class="card ${skyClass(kind, day)}" data-place="${p.id}" aria-label="Prévisions détaillées pour ${p.name}">
+      <div class="deco">${DECO[p.deco]}</div>
+      <div class="card-top"><div><h2>${p.name}</h2><div class="sub">${p.sub}</div></div>${icon(kind, day)}</div>
+      <div class="hero"><div class="temp num">${f0(c.temperature_2m)}<sup>°C</sup></div>
+        <div class="cond"><b>${label}</b><span>Ressenti ${f0(c.apparent_temperature)}°</span>${mistral ? '<span class="tag">Mistral</span>' : ''}</div></div>
+      <div class="facts">
+        <div class="fact"><small>Min / max</small><b class="num">${f0(d.daily.temperature_2m_min[ti])}° / ${f0(d.daily.temperature_2m_max[ti])}°</b></div>
+        <div class="fact"><small>Vent ${dirName(c.wind_direction_10m)}</small><b class="num">${arrow(c.wind_direction_10m)}${f0(c.wind_speed_10m)}<small style="display:inline;margin-left:2px">km/h</small></b></div>
+        <div class="fact"><small>Rafales</small><b class="num">${f0(c.wind_gusts_10m)} km/h</b></div>
+        <div class="fact"><small>Pluie 24 h</small><b class="num">${mm(rainStats(d).h24)} mm</b></div>
+      </div>
+      <div class="mini">${mini}</div>
+      <div class="more"><span>Humidité ${f0(c.relative_humidity_2m)} %</span><span>Prévisions 7 jours ${ICO.chev}</span></div>
+    </button>`;
+  }).join('');
+  $('#cards').innerHTML = html;
+  $('#cards').querySelectorAll('.card').forEach(b => b.addEventListener('click', () => openPlace(b.dataset.place)));
+}
+
+function renderAlerts() {
+  const list = [];
+  for (const p of PLACES) for (const a of (ALERTS[p.id] || [])) list.push({ ...a, place: p });
+  $('#bellDot').hidden = !list.some(a => a.level !== 'tomorrow');
+  $('#alerts').innerHTML = list.map(a => {
+    const t = a.level === 'tomorrow' ? `<b>${a.place.short}</b> · ${a.title} : ${a.body}` : `<b>${a.title}</b> · ${a.body}`;
+    return `<div class="alert ${a.type} ${a.level === 'now' ? 'now' : ''}">${ICO[a.type]}<span>${t}</span></div>`;
+  }).join('');
+}
+
+/* ---------- Rendu : pluie ---------- */
+function renderRain() {
+  const st = {}; PLACES.forEach(p => { if (DATA[p.id]) st[p.id] = rainStats(DATA[p.id]); });
+  const any = Object.values(st)[0];
+  if (!any) { $('#rainGrid').innerHTML = '<div>Pas de données.</div>'; return; }
+  const v = (id, k) => st[id] ? `<span class="v num">${mm(st[id][k])}<small>mm</small></span>` : '<span class="v">—</span>';
+  const rows = [['h24', 'Dernières 24 h'], ['d7', '7 derniers jours'], ['month', 'Depuis le 1er ' + any.monthName], ['next', 'Prévu sur 7 jours']];
+  $('#rainGrid').innerHTML = `<div class="h"></div>${PLACES.map(p => `<div class="h hh">${p.short}</div>`).join('')}` +
+    rows.map(([k, l]) => `<div class="l ${k === 'next' ? 'fc' : ''}">${l}</div>${PLACES.map(p => `<div class="vc ${k === 'next' ? 'fc' : ''}">${v(p.id, k)}</div>`).join('')}`).join('');
+  $('#rainBars').innerHTML = PLACES.map(p => {
+    const d = DATA[p.id]; if (!d) return '';
+    const ti = todayIdx(d), month = d.current.time.slice(0, 7);
+    const from = Math.max(0, ti - 30), to = Math.min(d.daily.time.length - 1, ti + 6);
+    const vals = []; for (let k = from; k <= to; k++) vals.push(k === ti ? todayRain(d) : d.daily.precipitation_sum[k] || 0);
+    const max = Math.max(5, ...vals);
+    const bars = vals.map((x, n) => {
+      const k = from + n, cls = k === ti ? 'today' : k > ti ? 'fut' : d.daily.time[k].slice(0, 7) === month ? '' : 'prev';
+      const dt = pd(d.daily.time[k]);
+      return `<i class="${cls}" style="height:${(x / max * 100).toFixed(1)}%" title="${DAYS[dt.getDay()]} ${dt.getDate()} : ${mm(x)} mm"></i>`;
+    }).join('');
+    const i = hourIndex(d); const hv = []; for (let k = i - 23; k <= i; k++) hv.push(d.hourly.precipitation[k] || 0);
+    const hmax = Math.max(1, ...hv);
+    const a = pd(d.daily.time[from]), b = pd(d.daily.time[to]);
+    return `<div class="panel bars-card"><div class="bars-head"><b>${p.name}</b><span class="note">max ${mm(Math.max(...vals))} mm/jour</span></div>
+      <div class="bars" role="img" aria-label="Pluie par jour à ${p.name}">${bars}</div>
+      <div class="bars-axis"><span>${a.getDate()} ${MON_S[a.getMonth()]}</span><span>aujourd'hui</span><span>${b.getDate()} ${MON_S[b.getMonth()]}</span></div>
+      <div class="legend"><span style="--c:#7fc4ff">Ce mois-ci</span><span style="--c:rgba(127,196,255,.28)">Mois précédent</span><span style="--c:#ff9a3d">Aujourd'hui</span><span style="--c:rgba(127,196,255,.5)">Prévu</span></div>
+      <p class="note" style="margin:14px 0 6px">Heure par heure, dernières 24 h</p>
+      <div class="hbars">${hv.map(x => `<i style="height:${(x / hmax * 100).toFixed(1)}%"></i>`).join('')}</div>
+      <div class="bars-axis"><span>il y a 24 h</span><span>maintenant</span></div></div>`;
+  }).join('');
+}
+function todayRain(d) { const i = hourIndex(d), day = d.current.time.slice(0, 10); let s = 0; for (let k = 0; k <= i; k++) if (d.hourly.time[k].slice(0, 10) === day) s += d.hourly.precipitation[k] || 0; return s; }
+
+/* ---------- Feuille détail ---------- */
+function openPlace(id) {
+  const p = PLACES.find(x => x.id === id), d = DATA[id]; if (!d) return;
+  const c = d.current, ti = todayIdx(d), i = hourIndex(d), [label, kind] = wx(c.weather_code);
+  const hours = []; for (let k = i; k < Math.min(i + 25, d.hourly.time.length); k++) {
+    const pr = d.hourly.precipitation[k], pp = d.hourly.precipitation_probability[k], sn = d.hourly.snowfall[k];
+    hours.push(`<div class="hour ${k === i ? 'now' : ''}">${k === i ? 'Maint.' : +d.hourly.time[k].slice(11, 13) + ' h'}${icon(wx(d.hourly.weather_code[k])[1], !!d.hourly.is_day[k])}<b class="num">${f0(d.hourly.temperature_2m[k])}°</b><div class="p">${sn > 0.05 ? f1(sn) + ' cm' : pr >= 0.1 ? mm(pr) + ' mm' : pp >= 20 ? pp + ' %' : ''}</div></div>`);
+  }
+  const span = d.daily.time.slice(ti, ti + 7);
+  const lo = Math.min(...span.map((_, n) => d.daily.temperature_2m_min[ti + n])), hi = Math.max(...span.map((_, n) => d.daily.temperature_2m_max[ti + n]));
+  const col = t => t <= 0 ? '#a9dcff' : t < 10 ? '#7fc4ff' : t < 20 ? '#ffd08a' : '#ff9a3d';
+  const days = span.map((t, n) => {
+    const k = ti + n, dt = pd(t), mn = d.daily.temperature_2m_min[k], mx = d.daily.temperature_2m_max[k];
+    const l = (mn - lo) / (hi - lo || 1) * 100, w = (mx - mn) / (hi - lo || 1) * 100;
+    const sr = d.daily.sunrise[k].slice(11, 16), ss = d.daily.sunset[k].slice(11, 16);
+    return `<div class="day"><button aria-expanded="false"><span class="dn">${n === 0 ? "Aujourd'hui" : n === 1 ? 'Demain' : DAYS_L[dt.getDay()]}<small>${dt.getDate()} ${MONTHS[dt.getMonth()]}</small></span>
+      ${icon(wx(d.daily.weather_code[k])[1], true)}<span class="pp">${d.daily.precipitation_probability_max[k] >= 10 ? d.daily.precipitation_probability_max[k] + ' %' : ''}</span>
+      <span class="lo num">${f0(mn)}°</span><span class="range"><i style="left:${l}%;width:${Math.max(w, 4)}%;background:linear-gradient(90deg,${col(mn)},${col(mx)})"></i></span><span class="hi num">${f0(mx)}°</span></button>
+      <div class="ex"><div>Pluie<b>${mm(d.daily.precipitation_sum[k])} mm</b></div><div>Neige<b>${d.daily.snowfall_sum[k] > 0.05 ? f1(d.daily.snowfall_sum[k]) + ' cm' : '—'}</b></div><div>Vent ${dirName(d.daily.wind_direction_10m_dominant[k])}<b>${f0(d.daily.wind_speed_10m_max[k])} km/h</b></div>
+      <div>Rafales<b>${f0(d.daily.wind_gusts_10m_max[k])} km/h</b></div><div>Lever<b>${sr}</b></div><div>Coucher<b>${ss}</b></div></div></div>`;
+  }).join('');
+  const rs = rainStats(d);
+  $('#pane').innerHTML = `<div class="grab"></div>
+    <div class="sheet-head"><h3 id="sheetTitle">${p.name}<small>${p.sub}</small></h3><button class="icon-btn" data-close aria-label="Fermer">${ICO.close}</button></div>
+    <div class="card ${skyClass(kind, !!c.is_day)}" style="cursor:default"><div class="deco">${DECO[p.deco]}</div>
+      <div class="card-top"><div class="hero" style="margin:0"><div class="temp num">${f0(c.temperature_2m)}<sup>°C</sup></div><div class="cond"><b>${label}</b><span>Ressenti ${f0(c.apparent_temperature)}° · ${f0(d.daily.temperature_2m_min[ti])}° / ${f0(d.daily.temperature_2m_max[ti])}°</span></div></div>${icon(kind, !!c.is_day)}</div></div>
+    <div class="stats" style="margin-top:12px">
+      <div class="stat"><small>Vent</small><b class="num">${arrow(c.wind_direction_10m)}${f0(c.wind_speed_10m)} <em>km/h</em></b><em>de ${dirName(c.wind_direction_10m)} · rafales ${f0(c.wind_gusts_10m)}</em></div>
+      <div class="stat"><small>Humidité</small><b class="num">${f0(c.relative_humidity_2m)} <em>%</em></b><em>&nbsp;</em></div>
+      <div class="stat"><small>Pluie 24 h / 7 j</small><b class="num">${mm(rs.h24)} <em>mm</em></b><em>${mm(rs.d7)} mm sur 7 jours</em></div>
+      <div class="stat"><small>Soleil</small><b class="num" style="font-size:19px">${d.daily.sunrise[ti].slice(11, 16)} – ${d.daily.sunset[ti].slice(11, 16)}</b><em>lever – coucher</em></div>
+    </div>
+    <h4 class="sec-title">Prochaines 24 heures</h4><div class="hours">${hours.join('')}</div>
+    <h4 class="sec-title">7 jours <span class="note" style="font-family:Inter">· touchez un jour pour le détail</span></h4><div class="days">${days}</div>`;
+  $('#pane').querySelectorAll('.day>button').forEach(b => b.addEventListener('click', () => { const o = b.parentElement.classList.toggle('open'); b.setAttribute('aria-expanded', o); }));
+  openSheet();
+}
+function openSheet() { $('#sheet').classList.add('open'); $('#pane').scrollTop = 0; document.body.style.overflow = 'hidden'; setTimeout(() => { const b = $('#pane [data-close]'); b && b.focus(); }, 50); }
+function closeSheet() { $('#sheet').classList.remove('open'); document.body.style.overflow = ''; }
+$('#sheet').addEventListener('click', e => { if (e.target.closest('[data-close]')) closeSheet(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+let ty = null; $('#pane').addEventListener('touchstart', e => { ty = $('#pane').scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+$('#pane').addEventListener('touchend', e => { if (ty != null && e.changedTouches[0].clientY - ty > 90) closeSheet(); ty = null; });
+
+/* ---------- Réglages des alertes ---------- */
+async function openSettings() {
+  const prefs = await prefsGet();
+  const perm = typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  let status;
+  if (perm === 'granted') status = '<span style="color:var(--ok)">●</span><span>Notifications activées sur cet appareil.</span>';
+  else if (perm === 'denied') status = '<span style="color:var(--warn)">●</span><span>Notifications refusées. Réactivez-les dans Réglages › Notifications › Météo Maison.</span>';
+  else if (perm === 'unsupported' && ios && !standalone) status = '<span style="color:var(--sun)">●</span><span>Sur iPhone, installez d’abord l’appli : bouton Partager › « Sur l’écran d’accueil », puis ouvrez-la depuis l’icône.</span>';
+  else if (perm === 'unsupported') status = '<span style="color:var(--warn)">●</span><span>Ce navigateur ne gère pas les notifications.</span>';
+  else status = '<span style="color:var(--sun)">●</span><span>Notifications pas encore autorisées.</span>';
+  const sw = (pid, type, lbl) => `<label class="switch"><span>${lbl}</span><input type="checkbox" data-pref="${pid}-${type}" ${prefs[pid + '-' + type] === false ? '' : 'checked'}></label>`;
+  const active = PLACES.flatMap(p => (ALERTS[p.id] || []).map(a => `<li>${a.level === 'tomorrow' ? p.short + ' · ' : ''}${a.title} — ${a.body}</li>`)).join('');
+  $('#pane').innerHTML = `<div class="grab"></div><div class="sheet-head"><h3 id="sheetTitle">Alertes<small>Gel sous 0 °C et neige dans la journée</small></h3><button class="icon-btn" data-close aria-label="Fermer">${ICO.close}</button></div>
+    <div class="status">${status}</div>
+    <div class="row-btns">${perm === 'default' ? '<button class="chip primary" id="btnPerm">Activer les notifications</button>' : ''}${perm === 'granted' ? '<button class="chip" id="btnTest">Envoyer une notification test</button>' : ''}</div>
+    <h4 class="sec-title">En ce moment</h4>${active ? `<ul class="panel" style="margin:0;padding-left:34px">${active}</ul>` : '<p class="panel" style="margin:0">Aucune alerte gel ou neige pour le moment.</p>'}
+    <h4 class="sec-title">Me prévenir pour</h4><div class="panel" style="padding:4px 16px">
+      ${sw('andiol', 'frost', 'Gel à Saint-Andiol')}${sw('bauzon', 'frost', 'Gel à La Croix de Bauzon')}${sw('andiol', 'snow', 'Neige à Saint-Andiol')}${sw('bauzon', 'snow', 'Neige à La Croix de Bauzon')}</div>
+    <details class="help"><summary>Quand les alertes arrivent-elles ?</summary><p>Une notification par type, par lieu et par jour : « gel en cours » quand la température passe sous 0 °C, « gel prévu » quand les prochaines 24 h descendent sous 0 °C, et « neige aujourd'hui » dès que de la neige est prévue d'ici ce soir. L'appli vérifie à chaque ouverture puis toutes les 15 minutes tant qu'elle est ouverte ; sur Android (Chrome), elle vérifie aussi en arrière-plan. Sur iPhone, Apple n'autorise pas une appli web à se réveiller seule : pour être prévenu appli fermée, il faut un petit service d'envoi (push) en complément.</p></details>`;
+  $('#pane').querySelectorAll('[data-pref]').forEach(i => i.addEventListener('change', async () => { const pr = await prefsGet(); pr[i.dataset.pref] = i.checked; await prefsSet(pr); }));
+  const bp = $('#btnPerm'); bp && bp.addEventListener('click', async () => { try { await Notification.requestPermission(); } catch (e) {} await registerPeriodic(); openSettings(); checkNotify(); });
+  const bt = $('#btnTest'); bt && bt.addEventListener('click', async () => { try { const r = await navigator.serviceWorker.ready; await r.showNotification('Météo Maison', { body: 'Les notifications fonctionnent ✓', icon: 'icons/icon-192.png' }); } catch (e) { toast('Impossible d’envoyer la notification.'); } });
+  openSheet();
+}
+$('#btnBell').addEventListener('click', openSettings);
+
+/* ---------- Radar ---------- */
+const ZONES = { both: [44.2, 4.5, 8], andiol: [43.83, 4.95, 9], bauzon: [44.63, 4.09, 9] };
+let layer = 'radar', zone = 'both';
+function setRadar() {
+  const [lat, lon, z] = ZONES[zone];
+  const mk = zone === 'bauzon' ? PLACES[1] : PLACES[0];
+  const q = new URLSearchParams({ lat, lon, detailLat: mk.lat, detailLon: mk.lon, zoom: z, level: 'surface', overlay: layer, product: layer === 'radar' ? 'radar' : 'ecmwf', menu: '', message: 'true', marker: 'true', calendar: 'now', pressure: '', type: 'map', location: 'coordinates', detail: '', metricWind: 'km/h', metricTemp: '°C', radarRange: '-1' });
+  $('#radarFrame').src = 'https://embed.windy.com/embed2.html?' + q.toString();
+}
+function seg(sel, cb) { $(sel).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $(sel).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); cb(b.dataset.v); }); }
+seg('#segLayer', v => { layer = v; setRadar(); });
+seg('#segZone', v => { zone = v; setRadar(); });
+
+/* ---------- Webcam (direct IPCamLive, chargé seulement quand l'onglet est ouvert) ---------- */
+const CAM = 'https://g0.ipcamlive.com/player/player.php?alias=6395af074a957&autoplay=1';
+function renderCam(on) {
+  if (!on) { $('#cam').innerHTML = ''; return; }
+  $('#cam').innerHTML = '<iframe title="Webcam en direct de La Croix de Bauzon" allow="autoplay; fullscreen" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe><span class="live" style="pointer-events:none">Direct</span>';
+  $('#cam iframe').src = CAM;
+}
+$('#camReload').addEventListener('click', () => renderCam(true));
+
+/* ---------- Onglets ---------- */
+const TABS = ['meteo', 'radar', 'pluie', 'webcam'];
+function show(t) {
+  if (!TABS.includes(t)) t = 'meteo';
+  TABS.forEach(x => { $('#v-' + x).classList.toggle('on', x === t); document.querySelector(`.tab[data-t="${x}"]`).classList.toggle('on', x === t); });
+  if (t === 'radar' && !$('#radarFrame').src) setRadar();
+  renderCam(t === 'webcam');
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => { history.replaceState(null, '', '#' + b.dataset.t); show(b.dataset.t); }));
+addEventListener('hashchange', () => show(location.hash.slice(1)));
+
+/* ---------- Données ---------- */
+function toast(t) { const el = $('#toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(el._t); el._t = setTimeout(() => el.style.display = 'none', 2600); }
+function renderAll() {
+  ALERTS = {}; PLACES.forEach(p => { if (DATA[p.id]) { try { ALERTS[p.id] = computeAlerts(p, DATA[p.id]); } catch (e) {} } });
+  renderAlerts(); renderCards(); renderRain();
+}
+function stamp(ts, offline) {
+  const d = new Date(ts);
+  $('#updated').textContent = (offline ? 'Hors ligne · ' : 'Mis à jour ') + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + ' · ' + DAYS_L[d.getDay()].toLowerCase() + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()];
+}
+let loading = false;
+async function load(manual) {
+  if (loading) return; loading = true; $('#btnRefresh').classList.add('spin');
+  try {
+    const res = await Promise.all(PLACES.map(p => fetchPlace(p)));
+    PLACES.forEach((p, k) => DATA[p.id] = res[k]);
+    const ts = Date.now(); ls.set(STORE, { ts, data: DATA }); stamp(ts); renderAll(); checkNotify();
+    if (manual) toast('Météo actualisée');
+  } catch (e) {
+    const c = ls.get(STORE, null);
+    if (c && !Object.keys(DATA).length) { DATA = c.data; renderAll(); }
+    if (c) stamp(c.ts, true); else $('#updated').textContent = 'Connexion impossible';
+    if (manual) toast('Pas de connexion, données gardées en mémoire');
+  } finally { loading = false; $('#btnRefresh').classList.remove('spin'); }
+}
+async function checkNotify() {
+  if (!('serviceWorker' in navigator)) return;
+  try { const r = await navigator.serviceWorker.ready; await notifyAlerts(r, ALERTS); } catch (e) {}
+}
+async function registerPeriodic() {
+  try { const r = await navigator.serviceWorker.ready; if ('periodicSync' in r) await r.periodicSync.register('meteo-check', { minInterval: 60 * 60e3 }); } catch (e) {}
+}
+$('#btnRefresh').addEventListener('click', () => load(true));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { const c = ls.get(STORE, null); if (!c || Date.now() - c.ts > 5 * 60e3) load(); } });
+setInterval(() => { if (!document.hidden) load(); }, 15 * 60e3);
+
+/* ---------- Démarrage ---------- */
+const cached = ls.get(STORE, null);
+if (cached) { DATA = cached.data; stamp(cached.ts); try { renderAll(); } catch (e) {} }
+show(location.hash.slice(1) || 'meteo');
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').then(() => registerPeriodic()).catch(() => {});
+load();
+}
+</script>
+</body>
+</html>
