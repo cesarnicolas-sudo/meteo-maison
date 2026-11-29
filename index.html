@@ -126,6 +126,7 @@ header h1 small{display:block;font:400 13px/1.3 Inter,sans-serif;color:var(--mut
 .map-time{position:absolute;right:10px;top:10px;z-index:500;background:rgba(7,11,22,.88);border:1px solid var(--line);border-radius:12px;padding:6px 10px;font-size:13px;text-align:right;pointer-events:none}
 .map-time b{display:block;font:600 15px Outfit,sans-serif}
 .map-time.fc b{color:var(--ice)}
+.map-empty{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:500;background:rgba(7,11,22,.85);border:1px solid var(--line);border-radius:14px;padding:10px 14px;font-size:14px;text-align:center;pointer-events:none;max-width:80%}
 .map-legend{position:absolute;left:10px;right:10px;bottom:22px;z-index:500;display:flex;align-items:center;gap:8px;font-size:11px;color:#cfd6ee;pointer-events:none}
 .map-legend i{flex:1;height:7px;border-radius:9px}
 .timeline{display:flex;align-items:center;gap:10px;margin-top:10px}
@@ -308,7 +309,7 @@ footer{margin-top:24px;font-size:12px;color:var(--dim);text-align:center}
       <button class="on" data-v="both">Les deux</button><button data-v="andiol">Saint-Andiol</button><button data-v="bauzon">Bauzon</button>
     </div>
     <div class="radar-box"><div id="map" role="region" aria-label="Carte météo"></div>
-      <div class="map-time" id="mapTime"></div><div class="map-legend" id="mapLegend"></div></div>
+      <div class="map-time" id="mapTime"></div><div class="map-empty" id="mapEmpty" hidden></div><div class="map-legend" id="mapLegend"></div></div>
     <div class="timeline"><button id="play" aria-label="Lecture"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg></button>
       <div class="tl"><input type="range" id="tlRange" min="0" max="0" value="0" aria-label="Heure affichée"><div id="tlLabels"></div></div></div>
     <p class="note" id="radarNote"></p>
@@ -612,7 +613,7 @@ G.pts = []; for (let r = 0; r < G.R; r++) for (let c = 0; c < G.C; c++) G.pts.pu
 G.dLa = (G.la1 - G.la0) / (G.R - 1); G.dLo = (G.lo1 - G.lo0) / (G.C - 1);
 let map = null, layer = 'rain', zone = 'both', radarFrames = [], grid = null, frames = [], nowIdx = 0, cur = -1, fcOverlay = null, arrows = null, pinEls = [], playT = null, mapLoadedAt = 0;
 const RAMPS = {
-  rain: { stops: [[0.05, [140, 200, 255, .5]], [0.3, [70, 140, 255, .75]], [1, [40, 80, 220, .85]], [2.5, [150, 60, 220, .9]], [5, [235, 60, 160, .95]]], css: 'linear-gradient(90deg,#8cc8ff,#468cff,#2850dc,#963cdc,#eb3ca0)', lo: 'faible', hi: 'forte' },
+  rain: { stops: [[0.02, [140, 200, 255, .45]], [0.3, [70, 140, 255, .75]], [1, [40, 80, 220, .85]], [2.5, [150, 60, 220, .9]], [5, [235, 60, 160, .95]]], css: 'linear-gradient(90deg,#8cc8ff,#468cff,#2850dc,#963cdc,#eb3ca0)', lo: 'faible', hi: 'forte' },
   temp: { stops: [[-10, [123, 92, 255, .6]], [-2, [74, 163, 255, .6]], [0, [159, 216, 255, .6]], [6, [95, 214, 164, .55]], [13, [255, 224, 102, .55]], [20, [255, 179, 71, .6]], [28, [255, 107, 94, .65]]], css: 'linear-gradient(90deg,#7b5cff,#4aa3ff,#9fd8ff,#5fd6a4,#ffe066,#ffb347,#ff6b5e)', lo: '-10 °C', hi: '28 °C' },
   wind: { stops: [[0, [59, 130, 246, .35]], [15, [34, 197, 94, .45]], [35, [250, 204, 21, .55]], [55, [249, 115, 22, .6]], [80, [239, 68, 68, .7]]], css: 'linear-gradient(90deg,#3b82f6,#22c55e,#facc15,#f97316,#ef4444)', lo: '0', hi: '80 km/h' }
 };
@@ -691,9 +692,12 @@ function showFrame(i) {
   if (fcOverlay) { map.removeLayer(fcOverlay); fcOverlay = null; }
   if (arrows) { map.removeLayer(arrows); arrows = null; }
   const nb = G.pts.length;
+  $('#mapEmpty').hidden = true;
   if (f.type === 'fc') {
     const b = [[G.la0 - G.dLa / 2, G.lo0 - G.dLo / 2], [G.la1 + G.dLa / 2, G.lo1 + G.dLo / 2]];
     fcOverlay = L.imageOverlay(cellCanvas(f.k, layer), b, { opacity: 1, className: 'fc', zIndex: 300 }).addTo(map);
+    const empty = layer === 'rain' && !grid.P.some(a => (a[f.k] || 0) >= 0.02);
+    $('#mapEmpty').hidden = !empty; $('#mapEmpty').textContent = 'Pas de pluie prévue sur la zone à cette heure';
     if (layer === 'wind') arrows = L.layerGroup(G.pts.map((p, j) => L.marker(p, { interactive: false, icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<svg class="arr" viewBox="0 0 24 24" style="transform:rotate(${grid.D[j][f.k] + 180}deg)"><path d="M12 3l5 9h-3.5v9h-3v-9H7z" fill="#fff"/></svg>` }) }))).addTo(map);
   }
   PLACES.forEach((p, j) => {
