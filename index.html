@@ -138,6 +138,12 @@ header h1 small{display:block;font:400 13px/1.3 Inter,sans-serif;color:var(--mut
 .bars i{flex:1;background:linear-gradient(#7fc4ff,#3f7fd6);border-radius:3px 3px 0 0;min-height:1px;position:relative}
 .bars i.prev{background:rgba(127,196,255,.28)}
 .bars i.fut{background:repeating-linear-gradient(45deg,rgba(127,196,255,.55) 0 3px,rgba(127,196,255,.2) 3px 6px)}
+.bars.nc{height:80px}
+.bars i.snowb{background:linear-gradient(#fff,#b9c9ea)}
+.nowline{position:absolute;top:-6px;bottom:0;width:2px;background:var(--sun);border-radius:2px}
+.nc-axis{position:relative;height:18px;font-size:11px;color:var(--dim);margin-top:4px}
+.nc-axis span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.nc-axis span:first-child{transform:none}.nc-axis span:last-child{transform:none}
 .bars i.today{background:linear-gradient(#ffd08a,#ff9a3d)}
 .bars-axis{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-top:4px}
 .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--mute);margin-top:8px}
@@ -277,7 +283,7 @@ footer{margin-top:24px;font-size:12px;color:var(--dim);text-align:center}
   <!-- RADAR -->
   <section class="view" id="v-radar">
     <div class="seg" id="segLayer" role="tablist" aria-label="Couche">
-      <button class="on" data-v="radar">Radar pluie</button><button data-v="rain">Pluie prévue</button><button data-v="wind">Vent</button><button data-v="temp">Temp.</button>
+      <button class="on" data-v="rain">Pluie à venir</button><button data-v="radar">Radar (1 h)</button><button data-v="wind">Vent</button><button data-v="temp">Temp.</button>
     </div>
     <div class="seg" id="segZone" style="margin-top:8px" aria-label="Zone">
       <button class="on" data-v="both">Les deux</button><button data-v="andiol">Saint-Andiol</button><button data-v="bauzon">Bauzon</button>
@@ -285,7 +291,9 @@ footer{margin-top:24px;font-size:12px;color:var(--dim);text-align:center}
     <div class="radar-box"><iframe id="radarFrame" title="Carte radar météo" loading="lazy" allow="fullscreen"></iframe>
       <div class="pins" id="pins" aria-hidden="true"></div>
       <button class="chip recenter" id="recenter" hidden>Recentrer sur les deux lieux</button></div>
-    <p class="note">Faites glisser le curseur de temps en bas de la carte pour voir la pluie arriver. Données radar et carte : Windy.</p>
+    <p class="note" id="radarNote"></p>
+    <h2 class="sec-title">Dernière heure et 3 prochaines heures</h2>
+    <div id="nowcast"></div>
   </section>
 
   <!-- PLUIE -->
@@ -579,7 +587,7 @@ $('#btnBell').addEventListener('click', openSettings);
 
 /* ---------- Radar ---------- */
 const ZONES = { both: [44.2, 4.5, 8], andiol: [43.83, 4.95, 9], bauzon: [44.63, 4.09, 9] };
-let layer = 'radar', zone = 'both';
+let layer = 'rain', zone = 'both';
 /* Windy n'affiche qu'un repère : en mode « Les deux », on pose nos deux repères par-dessus la carte */
 const mx = lon => (lon + 180) / 360, my = lat => { const r = lat * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2; };
 function placePins() {
@@ -592,13 +600,14 @@ function placePins() {
 // Dès qu'on touche la carte (elle peut bouger), on masque nos repères et on propose de recentrer
 let pinArmed = false;
 $('#radarFrame').addEventListener('load', () => { pinArmed = false; setTimeout(() => { if (document.activeElement === $('#radarFrame')) $('#radarFrame').blur(); try { window.focus(); } catch (e) {} pinArmed = true; }, 3000); });
-addEventListener('blur', () => { setTimeout(() => { if (pinArmed && zone === 'both' && document.activeElement === $('#radarFrame') && $('#pins').innerHTML) { $('#pins').classList.add('off'); $('#recenter').hidden = false; } }, 0); });
+addEventListener('blur', () => { setTimeout(() => { if (pinArmed && zone === 'both' && document.activeElement === $('#radarFrame') && $('#pins').innerHTML) $('#recenter').hidden = false; }, 0); });
 $('#recenter').addEventListener('click', () => setRadar());
 new ResizeObserver(() => placePins()).observe(document.querySelector('.radar-box'));
 function setRadar() {
   const [lat, lon, z] = ZONES[zone];
   const mk = zone === 'bauzon' ? PLACES[1] : PLACES[0];
-  const q = new URLSearchParams({ lat, lon, detailLat: mk.lat, detailLon: mk.lon, zoom: z, level: 'surface', overlay: layer, product: layer === 'radar' ? 'radar' : 'ecmwf', menu: '', message: 'true', marker: zone === 'both' ? 'false' : 'true', calendar: 'now', pressure: '', type: 'map', location: 'coordinates', detail: '', metricWind: 'km/h', metricTemp: '°C', radarRange: '-1' });
+  const q = new URLSearchParams({ lat, lon, detailLat: mk.lat, detailLon: mk.lon, zoom: z, level: 'surface', overlay: layer, product: layer === 'radar' ? 'radar' : 'arome', menu: '', message: 'true', marker: zone === 'both' ? 'false' : 'true', calendar: 'now', pressure: '', type: 'map', location: 'coordinates', detail: '', metricWind: 'km/h', metricTemp: '°C', radarRange: '-1' });
+  $('#radarNote').textContent = layer === 'radar' ? 'Radar réel : la pluie tombée pendant la dernière heure. Appuyez sur ▶ pour l\u2019animer.' : 'Prévision Météo-France AROME : faites glisser le curseur de temps en bas de la carte pour voir où la pluie arrive dans les prochaines heures.';
   pinArmed = false;
   $('#radarFrame').src = 'https://embed.windy.com/embed2.html?' + q.toString();
   placePins();
@@ -606,6 +615,36 @@ function setRadar() {
 function seg(sel, cb) { $(sel).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $(sel).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); cb(b.dataset.v); }); }
 seg('#segLayer', v => { layer = v; setRadar(); });
 seg('#segZone', v => { zone = v; setRadar(); });
+
+/* ---------- Pluie par quart d'heure : dernière heure + 3 prochaines heures ---------- */
+const hm = t => +t.slice(11, 13) + ' h ' + t.slice(14, 16);
+function renderNowcast() {
+  $('#nowcast').innerHTML = PLACES.map(p => {
+    const d = DATA[p.id], m = d && d.minutely_15;
+    if (!m) return `<div class="panel bars-card"><b>${p.name}</b><p class="note">Prévision par quart d'heure indisponible pour l'instant.</p></div>`;
+    let i0 = m.time.findIndex(t => t >= d.current.time); if (i0 < 0) i0 = m.time.length;
+    const P = m.precipitation.map(x => x || 0), S = (m.snowfall || []).map(x => x || 0);
+    const wet = k => P[k] >= 0.1, isSnow = k => S[k] > 0.02;
+    const fut = P.slice(i0), total = fut.reduce((a, b) => a + b, 0), snowTot = S.slice(i0).reduce((a, b) => a + b, 0);
+    const kind = snowTot > 0.05 ? 'neige' : 'pluie', Kind = kind === 'neige' ? 'Neige' : 'Pluie';
+    const end = m.time[m.time.length - 1];
+    let msg;
+    if (wet(i0) || (i0 > 0 && wet(i0 - 1))) {
+      let k = i0; while (k < P.length && wet(k)) k++;
+      msg = k < P.length ? `<b>${kind === 'neige' ? 'Il neige' : 'Il pleut'}</b> en ce moment, fin prévue vers ${hm(m.time[k])}.` : `<b>${kind === 'neige' ? 'Il neige' : 'Il pleut'}</b> en ce moment, et ça continue jusqu'à ${hm(end)} au moins.`;
+    } else {
+      const k = P.findIndex((x, j) => j >= i0 && x >= 0.1);
+      msg = k >= 0 ? `<b>${Kind} attendue vers ${hm(m.time[k])}</b> · ${mm(total)} mm d'ici ${hm(end)}.` : `<b>Pas de ${kind} prévue</b> d'ici ${hm(end)}.`;
+    }
+    const max = Math.max(1, ...P);
+    const bars = P.map((x, k) => `<i class="${k < i0 ? 'prev' : isSnow(k) ? 'snowb' : ''}" style="height:${Math.max(x > 0 ? 4 : 0, x / max * 100).toFixed(1)}%" title="${hm(m.time[k])} : ${mm(x)} mm"></i>`).join('');
+    const nowPos = (i0 / P.length * 100).toFixed(2);
+    return `<div class="panel bars-card"><div class="bars-head"><b>${p.name}</b><span class="note">par quart d'heure</span></div>
+      <p style="margin:0 0 10px">${msg}</p>
+      <div class="bars nc" role="img" aria-label="Pluie par quart d'heure à ${p.name}">${bars}<span class="nowline" style="left:${nowPos}%"></span></div>
+      <div class="nc-axis"><span style="left:0">${hm(m.time[0])}</span><span style="left:${nowPos}%">maintenant</span><span style="right:0;left:auto">${hm(end)}</span></div></div>`;
+  }).join('');
+}
 
 /* ---------- Webcam (direct IPCamLive, chargé seulement quand l'onglet est ouvert) ---------- */
 const CAM = 'https://g0.ipcamlive.com/player/player.php?alias=6395af074a957&autoplay=1';
@@ -632,7 +671,7 @@ addEventListener('hashchange', () => show(location.hash.slice(1)));
 function toast(t) { const el = $('#toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(el._t); el._t = setTimeout(() => el.style.display = 'none', 2600); }
 function renderAll() {
   ALERTS = {}; PLACES.forEach(p => { if (DATA[p.id]) { try { ALERTS[p.id] = computeAlerts(p, DATA[p.id]); } catch (e) {} } });
-  renderAlerts(); renderCards(); renderRain();
+  renderAlerts(); renderCards(); renderRain(); renderNowcast();
 }
 function stamp(ts, offline) {
   const d = new Date(ts);
