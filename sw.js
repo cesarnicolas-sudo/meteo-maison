@@ -1,8 +1,8 @@
 /* Service worker : appli installable, fonctionnement hors ligne, contrôle des alertes en arrière-plan (Android/Chrome). */
-importScripts('alerts.js');
+importScripts('alerts.js?v=8');
 
-const VERSION = 'meteo-v7';
-const SHELL = ['./', 'index.html', 'alerts.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const VERSION = 'meteo-v8';
+const SHELL = ['./', 'index.html', 'alerts.js?v=8', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -28,7 +28,7 @@ self.addEventListener('fetch', e => {
   }
   // Fichiers de l'appli : réseau d'abord (mises à jour immédiates), cache si hors ligne
   if (url.origin === self.location.origin) {
-    e.respondWith(fetch(e.request).then(r => {
+    e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => {
       const copy = r.clone();
       caches.open(VERSION).then(c => c.put(e.request, copy));
       return r;

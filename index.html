@@ -115,7 +115,7 @@ header h1 small{display:block;font:400 13px/1.3 Inter,sans-serif;color:var(--mut
 .pin{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center}
 .pin b{font:600 12px Inter,sans-serif;background:rgba(7,11,22,.85);color:#fff;padding:3px 8px;border-radius:99px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.4)}
 .pin i{width:14px;height:14px;border-radius:50%;background:var(--sun);border:3px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.35);margin-top:4px}
-.recenter{position:absolute;left:50%;top:10px;transform:translateX(-50%);min-height:38px;padding:6px 14px;background:rgba(9,13,27,.9);font-size:13px}
+.recenter{position:absolute;left:50%;top:8px;transform:translateX(-50%);min-height:34px;padding:4px 12px;background:rgba(9,13,27,.85);font-size:12px;white-space:nowrap}
 .row-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .chip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);font-size:14px;text-decoration:none;color:var(--ink)}
 .chip svg{width:18px;height:18px}
@@ -290,7 +290,7 @@ footer{margin-top:24px;font-size:12px;color:var(--dim);text-align:center}
     </div>
     <div class="radar-box"><iframe id="radarFrame" title="Carte radar météo" loading="lazy" allow="fullscreen"></iframe>
       <div class="pins" id="pins" aria-hidden="true"></div>
-      <button class="chip recenter" id="recenter" hidden>Recentrer sur les deux lieux</button></div>
+      <button class="chip recenter" id="recenter" hidden>Recentrer</button></div>
     <p class="note" id="radarNote"></p>
     <h2 class="sec-title">Dernière heure et 3 prochaines heures</h2>
     <div id="nowcast"></div>
@@ -332,7 +332,7 @@ footer{margin-top:24px;font-size:12px;color:var(--dim);text-align:center}
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="alerts.js"></script>
+<script src="alerts.js?v=8"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -595,12 +595,9 @@ function placePins() {
   if (zone !== 'both') { el.innerHTML = ''; $('#recenter').hidden = true; return; }
   const box = $('.radar-box'), W = box.clientWidth, H = box.clientHeight, [lat, lon, z] = ZONES.both, sc = 256 * 2 ** z;
   el.innerHTML = PLACES.map(p => `<div class="pin" style="left:${(W / 2 + (mx(p.lon) - mx(lon)) * sc).toFixed(1)}px;top:${(H / 2 + (my(p.lat) - my(lat)) * sc).toFixed(1)}px"><b>${p.short}</b><i></i></div>`).join('');
-  el.classList.remove('off'); $('#recenter').hidden = true;
+  $('#recenter').hidden = false;
 }
 // Dès qu'on touche la carte (elle peut bouger), on masque nos repères et on propose de recentrer
-let pinArmed = false;
-$('#radarFrame').addEventListener('load', () => { pinArmed = false; setTimeout(() => { if (document.activeElement === $('#radarFrame')) $('#radarFrame').blur(); try { window.focus(); } catch (e) {} pinArmed = true; }, 3000); });
-addEventListener('blur', () => { setTimeout(() => { if (pinArmed && zone === 'both' && document.activeElement === $('#radarFrame') && $('#pins').innerHTML) $('#recenter').hidden = false; }, 0); });
 $('#recenter').addEventListener('click', () => setRadar());
 new ResizeObserver(() => placePins()).observe(document.querySelector('.radar-box'));
 function setRadar() {
@@ -608,7 +605,6 @@ function setRadar() {
   const mk = zone === 'bauzon' ? PLACES[1] : PLACES[0];
   const q = new URLSearchParams({ lat, lon, detailLat: mk.lat, detailLon: mk.lon, zoom: z, level: 'surface', overlay: layer, product: layer === 'radar' ? 'radar' : 'arome', menu: '', message: 'true', marker: zone === 'both' ? 'false' : 'true', calendar: 'now', pressure: '', type: 'map', location: 'coordinates', detail: '', metricWind: 'km/h', metricTemp: '°C', radarRange: '-1' });
   $('#radarNote').textContent = layer === 'radar' ? 'Radar réel : la pluie tombée pendant la dernière heure. Appuyez sur ▶ pour l\u2019animer.' : 'Prévision Météo-France AROME : faites glisser le curseur de temps en bas de la carte pour voir où la pluie arrive dans les prochaines heures.';
-  pinArmed = false;
   $('#radarFrame').src = 'https://embed.windy.com/embed2.html?' + q.toString();
   placePins();
 }
