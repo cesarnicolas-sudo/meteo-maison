@@ -32,9 +32,16 @@ TYPE    : Outfit fin pour les chiffres, Inter pour le texte. Barre d'onglets en 
   color-scheme:dark;
 }
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--ink)}
+html{background:var(--bg)}
+html,body{margin:0;color:var(--ink)}
 body{font:16px/1.5 Inter,system-ui,-apple-system,sans-serif;overflow-x:clip;min-height:100dvh;
-  background:radial-gradient(120% 60% at 80% -10%,#1a2550 0%,transparent 60%),var(--bg)}
+  background:transparent}
+/* Ambiance : ciel du fond selon le moment de la journée et la météo à Saint-Andiol */
+body::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;
+  background:radial-gradient(130% 70% at 82% -12%,var(--glow,rgba(40,60,140,.4)) 0%,transparent 62%),radial-gradient(90% 50% at 0% 0%,var(--glow2,transparent) 0%,transparent 70%),linear-gradient(180deg,var(--sky1,#0d1430) 0%,var(--sky2,#070b16) 78%)}
+body::after{content:"";position:fixed;inset:0 0 40% 0;z-index:-1;pointer-events:none;opacity:var(--stars,0);transition:opacity 1.2s;
+  background-image:radial-gradient(1.2px 1.2px at 12% 18%,#fff 98%,transparent),radial-gradient(1px 1px at 28% 42%,#fff 98%,transparent),radial-gradient(1.4px 1.4px at 46% 12%,#fff 98%,transparent),radial-gradient(1px 1px at 63% 30%,#fff 98%,transparent),radial-gradient(1.2px 1.2px at 78% 8%,#fff 98%,transparent),radial-gradient(1px 1px at 88% 46%,#fff 98%,transparent),radial-gradient(1px 1px at 36% 64%,#fff 98%,transparent),radial-gradient(1.3px 1.3px at 7% 58%,#fff 98%,transparent),radial-gradient(1px 1px at 55% 52%,#fff 98%,transparent),radial-gradient(1.1px 1.1px at 94% 22%,#fff 98%,transparent);
+  background-size:340px 300px;-webkit-mask-image:linear-gradient(#000,transparent);mask-image:linear-gradient(#000,transparent)}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 a{color:var(--ice)}
 .num{font-family:Outfit,system-ui,sans-serif;font-variant-numeric:tabular-nums}
@@ -775,11 +782,51 @@ function show(t) {
 document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => { history.replaceState(null, '', '#' + b.dataset.t); show(b.dataset.t); }));
 addEventListener('hashchange', () => show(location.hash.slice(1)));
 
+/* ---------- Ambiance du fond (n'affecte que les couleurs) ---------- */
+const PHASES = {
+  night: { top: '#0a1030', bot: '#05070f', glow: [70, 90, 200, .35], glow2: [40, 30, 110, .25] },
+  dawn: { top: '#2a1d4d', bot: '#0a0d1c', glow: [255, 140, 100, .45], glow2: [150, 80, 170, .3] },
+  day: { top: '#123f8a', bot: '#0a1428', glow: [90, 170, 255, .55], glow2: [40, 110, 200, .3] },
+  dusk: { top: '#2b1745', bot: '#080a18', glow: [255, 110, 90, .42], glow2: [130, 60, 170, .32] }
+};
+const TINTS = {
+  cloud: { top: '#2a3550', glow: [150, 165, 195, .3], k: .55 }, fog: { top: '#30343f', glow: [190, 190, 200, .25], k: .65 },
+  drizzle: { top: '#1c2840', glow: [100, 135, 180, .32], k: .7 }, rain: { top: '#1c2840', glow: [100, 135, 180, .32], k: .7 },
+  snow: { top: '#2c3a58', glow: [215, 232, 255, .38], k: .6 }, storm: { top: '#1d1433', glow: [150, 100, 230, .35], k: .75 }
+};
+const hex2 = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const mixHex = (a, b, k) => '#' + hex2(a).map((x, i) => Math.round(x + (hex2(b)[i] - x) * k).toString(16).padStart(2, '0')).join('');
+const rgba = c => `rgba(${c.map((x, i) => i < 3 ? Math.round(x) : x.toFixed(2)).join(',')})`;
+function applyAmbiance() {
+  const d = DATA.andiol, now = new Date();
+  let phase = 'night', kind = 'clear';
+  if (d && todayIdx(d) >= 0) {
+    const ti = todayIdx(d), sr = new Date(d.daily.sunrise[ti]).getTime(), ss = new Date(d.daily.sunset[ti]).getTime(), t = now.getTime(), m = 60e3;
+    phase = t < sr - 50 * m ? 'night' : t < sr + 40 * m ? 'dawn' : t < ss - 40 * m ? 'day' : t < ss + 50 * m ? 'dusk' : 'night';
+    kind = wx(d.current.weather_code)[1];
+  } else { const h = now.getHours(); phase = h < 7 || h >= 19 ? 'night' : h < 8 ? 'dawn' : h < 17 ? 'day' : 'dusk'; }
+  const P = PHASES[phase], T = TINTS[kind];
+  let top = P.top, glow = P.glow, glow2 = P.glow2;
+  if (T) {
+    const k = phase === 'night' ? T.k * .5 : T.k;
+    top = mixHex(P.top, T.top, k);
+    glow = P.glow.map((x, i) => x + (T.glow[i] - x) * k);
+    glow2 = P.glow2.map((x, i) => i === 3 ? x * (1 - k) : x);
+  }
+  const r = document.documentElement.style;
+  r.setProperty('--sky1', top); r.setProperty('--sky2', P.bot); r.setProperty('--glow', rgba(glow)); r.setProperty('--glow2', rgba(glow2));
+  r.setProperty('--stars', phase === 'night' ? (kind === 'clear' ? .75 : kind === 'partly' ? .4 : 0) : 0);
+  document.documentElement.dataset.phase = phase; document.documentElement.dataset.sky = kind;
+  const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.content = top;
+}
+setInterval(applyAmbiance, 5 * 60e3);
+
 /* ---------- Données ---------- */
 function toast(t) { const el = $('#toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(el._t); el._t = setTimeout(() => el.style.display = 'none', 2600); }
 function renderAll() {
   ALERTS = {}; PLACES.forEach(p => { if (DATA[p.id]) { try { ALERTS[p.id] = computeAlerts(p, DATA[p.id]); } catch (e) {} } });
   renderAlerts(); renderCards(); renderRain(); renderNowcast();
+  try { applyAmbiance(); } catch (e) {}
 }
 function stamp(ts, offline) {
   const d = new Date(ts);
@@ -807,6 +854,7 @@ setInterval(() => { if (!document.hidden) load(); }, 15 * 60e3);
 /* ---------- Démarrage ---------- */
 const cached = ls.get(STORE, null);
 if (cached) { DATA = cached.data; stamp(cached.ts); try { renderAll(); } catch (e) {} }
+try { applyAmbiance(); } catch (e) {}
 show(location.hash.slice(1) || 'meteo');
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').then(() => subscribePush()).catch(() => {});
 load();
