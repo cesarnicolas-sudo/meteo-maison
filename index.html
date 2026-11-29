@@ -590,13 +590,16 @@ function placePins() {
   el.classList.remove('off'); $('#recenter').hidden = true;
 }
 // Dès qu'on touche la carte (elle peut bouger), on masque nos repères et on propose de recentrer
-addEventListener('blur', () => { if (zone === 'both' && document.activeElement === $('#radarFrame') && $('#pins').innerHTML) { $('#pins').classList.add('off'); $('#recenter').hidden = false; } });
+let pinArmed = false;
+$('#radarFrame').addEventListener('load', () => { pinArmed = false; setTimeout(() => { if (document.activeElement === $('#radarFrame')) $('#radarFrame').blur(); try { window.focus(); } catch (e) {} pinArmed = true; }, 3000); });
+addEventListener('blur', () => { setTimeout(() => { if (pinArmed && zone === 'both' && document.activeElement === $('#radarFrame') && $('#pins').innerHTML) { $('#pins').classList.add('off'); $('#recenter').hidden = false; } }, 0); });
 $('#recenter').addEventListener('click', () => setRadar());
 new ResizeObserver(() => placePins()).observe(document.querySelector('.radar-box'));
 function setRadar() {
   const [lat, lon, z] = ZONES[zone];
   const mk = zone === 'bauzon' ? PLACES[1] : PLACES[0];
   const q = new URLSearchParams({ lat, lon, detailLat: mk.lat, detailLon: mk.lon, zoom: z, level: 'surface', overlay: layer, product: layer === 'radar' ? 'radar' : 'ecmwf', menu: '', message: 'true', marker: zone === 'both' ? 'false' : 'true', calendar: 'now', pressure: '', type: 'map', location: 'coordinates', detail: '', metricWind: 'km/h', metricTemp: '°C', radarRange: '-1' });
+  pinArmed = false;
   $('#radarFrame').src = 'https://embed.windy.com/embed2.html?' + q.toString();
   placePins();
 }
