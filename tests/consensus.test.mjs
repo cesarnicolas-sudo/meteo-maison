@@ -1,0 +1,44 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import vm from 'node:vm';
+import { consensus, MODELS, frostText } from '../supabase/functions/daily-alerts/consensus.js';
+import { message, phase, summary } from '../supabase/functions/daily-alerts/matin.js';
+const dir = new URL('..', import.meta.url);
+const read = f => fs.readFileSync(new URL(f, dir), 'utf8');
+const cut = s => s.slice(s.indexOf('/* <consensus> */'), s.indexOf('/* </consensus> */'));
+const P = [{ id: 'andiol', name: 'Saint-Andiol' }, { id: 'bauzon', name: 'La Croix de Bauzon' }];
+const time = Array.from({ length: 72 }, (_, k) => new Date(Date.UTC(2026, 11, 15, k)).toISOString().slice(0, 16));
+const H = (mins, snows = [0, 0, 0]) => { const h = { time }; MODELS.forEach((m, n) => { h['temperature_2m_' + m.id] = time.map((_, k) => mins[n] === null ? null : k === 30 ? mins[n] : 5); h['snowfall_' + m.id] = time.map((_, k) => snows[n] === null ? null : k === 12 ? snows[n] : 0); }); return h; };
+const C = (m, s) => consensus(H(m, s), '2026-12-15T07', true);
+
+test('même logique dans l’appli et sur le serveur', () => assert.equal(cut(read('alerts.js')), cut(read('supabase/functions/daily-alerts/consensus.js'))));
+test('gel probable / possible / aucun', () => {
+  assert.equal(frostText(C([-2, -1, 3])), 'gel probable, -2 °C demain vers 6 h (2 modèles sur 3)');
+  assert.equal(C([2, -1, 3]).frost.level, 'possible'); assert.equal(C([2, 0, 3]).frost, null);
+});
+test('modèles absents', () => { assert.equal(C([-2, null, null]).frost.level, 'prévu'); assert.equal(C([null, null, null], [null, null, null]), null); assert.equal(consensus(H([1, 1, 1]), '2027-01-01T07', true), null); });
+test('seuil de neige 0,5 cm', () => { assert.equal(C([5, 5, 5], [.1, .4, 0]).snow, null); assert.equal(C([5, 5, 5], [.5, 2, 0]).snow.level, 'probable'); });
+test('créneaux', () => assert.deepEqual(['06:30', '07:20', '07:30', '08:50', '09:00', '09:10', '09:20'].map(phase), ['wait', 'wait', 'try', 'try', 'final', 'final', 'closed']));
+test('messages', () => {
+  const ok = C([5, 5, 5]), cold = C([-2, -2, -2]);
+  assert.equal(message(P, { andiol: ok, bauzon: ok }, {}), null);
+  assert.equal(message(P, { andiol: null, bauzon: null }, {}).title, 'Météo indisponible');
+  assert.equal(message(P, { andiol: null, bauzon: cold }, {}).title, 'Alerte gel');
+  assert.match(message(P, { andiol: null, bauzon: cold }, {}).body, /Saint-Andiol : météo indisponible/);
+  assert.equal(message(P, { andiol: ok, bauzon: cold }, { 'bauzon-frost': false }), null);
+  assert.equal(message(P, { andiol: null, bauzon: ok }, { 'andiol-frost': false, 'andiol-snow': false }), null);
+  assert.equal(summary(P, { andiol: ok, bauzon: ok }), 'aucune alerte');
+});
+test('appli : superposition et pannes partielles', async () => {
+  const ctx = vm.createContext({ URLSearchParams, setTimeout, clearTimeout, AbortController, Error, Promise, Map, caches: {}, Response });
+  const json = o => ({ ok: true, json: async () => structuredClone(o) });
+  const base = { current: { time: '2026-12-15T07:15', temperature_2m: 9 }, hourly: { time, temperature_2m: time.map(() => 9), snowfall: time.map(() => 0) }, daily: { time: ['2026-12-15', '2026-12-16'], temperature_2m_min: [1, 2], snowfall_sum: [0, 0] } };
+  const mf = { current: { time: 'x', temperature_2m: 4 }, hourly: { time, temperature_2m: time.map((_, k) => k < 48 ? 3 : null) }, daily: { time: ['2026-12-15', '2026-12-16'], temperature_2m_min: [-1, null] } };
+  let down = '';
+  ctx.fetch = async u => { if (down && u.includes(down)) throw new Error('coupé'); return json(/models=meteofrance_seamless%2C/.test(u) ? { hourly: H([-1, 1, 1]) } : u.includes('models=') ? mf : base); };
+  vm.runInContext(read('alerts.js') + ';globalThis.X={PLACES,fetchPlace,computeAlerts}', ctx);
+  const { PLACES, fetchPlace, computeAlerts } = ctx.X;
+  let d = await fetchPlace(PLACES[0]);
+  assert.equal(d.current.temperature_2m, 4); assert.equal(d.hourly.temperature_2m[10], 3); assert.equal(d.hourly.temperature_2m[60], 9);
+  assert.equal([...d.daily.temperature_2m_min].join(), '-1,2'); assert.match(computeAlerts(PLACES[0], d)[0].body, /Gel possible/);
+  down = 'models='; d = await fetchPlace(PLACES[0]); assert.equal(d.current.temperature_2m, 9); assert.equal(computeAlerts(PLACES[0], d).length, 0);
+  down = 'open-meteo'; await assert.rejects(fetchPlace(PLACES[0]));
+});

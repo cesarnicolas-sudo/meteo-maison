@@ -1,77 +1,94 @@
-// Vérifie la météo une fois par jour et envoie une seule notification s'il y a gel ou neige.
+// Vérifie la météo chaque matin (essais toutes les 10 min de 7 h 30 à 9 h, heure de Paris) et envoie au plus une notification par jour.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
+import { consensus, MODELS } from "./consensus.js";
+import { message, phase, summary } from "./matin.js";
 
 const PLACES = [
   { id: "andiol", name: "Saint-Andiol", lat: 43.8336, lon: 4.9456, elev: null as number | null },
   { id: "bauzon", name: "La Croix de Bauzon", lat: 44.6294, lon: 4.0907, elev: 1365 },
 ];
-const f1 = (n: number) => (Math.round(n * 10) / 10).toString().replace(".", ",");
 
-async function alertsFor(p: typeof PLACES[0]) {
-  const q = new URLSearchParams({
-    latitude: String(p.lat), longitude: String(p.lon), timezone: "Europe/Paris", forecast_days: "2",
-    current: "temperature_2m", hourly: "temperature_2m,snowfall", daily: "snowfall_sum",
-  });
-  if (p.elev) q.set("elevation", String(p.elev));
-  const d = await (await fetch("https://api.open-meteo.com/v1/forecast?" + q)).json();
-  const now = d.current.time.slice(0, 13), today = d.current.time.slice(0, 10);
-  let i = d.hourly.time.findIndex((t: string) => t.slice(0, 13) === now); if (i < 0) i = 0;
-  let min = Infinity, at = "";
-  for (let k = i; k < Math.min(i + 24, d.hourly.time.length); k++) if (d.hourly.temperature_2m[k] < min) { min = d.hourly.temperature_2m[k]; at = d.hourly.time[k]; }
-  const out: { type: string; text: string }[] = [];
-  if (d.current.temperature_2m < 0 || min < 0) {
-    const m = Math.min(min, d.current.temperature_2m);
-    out.push({ type: "frost", text: `gel, jusqu'à ${f1(m)} °C` + (m === min ? ` vers ${parseInt(at.slice(11, 13))} h` : "") });
+async function getJson(url: string) {
+  let err: unknown;
+  for (let k = 0; k < 2; k++) {
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+      const j = await r.json();
+      if (!r.ok || j.error) throw new Error(j.reason ?? "HTTP " + r.status);
+      return j;
+    } catch (e) { err = e; if (k === 0) await new Promise((s) => setTimeout(s, 1500)); }
   }
-  const di = d.daily.time.indexOf(today);
-  const snow = di >= 0 ? d.daily.snowfall_sum[di] : 0;
-  if (snow > 0.05) out.push({ type: "snow", text: `neige, environ ${f1(snow)} cm aujourd'hui` });
-  return out;
+  throw err;
+}
+/* Trois modèles croisés ; si cette demande échoue, prévision automatique seule. null = météo indisponible. */
+async function look(p: typeof PLACES[0], nowHour: string) {
+  const q: Record<string, string> = { latitude: String(p.lat), longitude: String(p.lon), timezone: "Europe/Paris", forecast_days: "3", hourly: "temperature_2m,snowfall" };
+  if (p.elev) q.elevation = String(p.elev);
+  const base = "https://api.open-meteo.com/v1/forecast?";
+  const complete = (c: any) => c && c.models.some((m: any) => m.min !== null) && c.models.some((m: any) => m.snow !== null) ? c : null;
+  try {
+    const d = await getJson(base + new URLSearchParams({ ...q, models: MODELS.map((m: any) => m.id).join(",") }));
+    const c = complete(consensus(d.hourly, nowHour, true)); if (c) return c;
+  } catch (e) { console.error(p.id, "modèles", e); }
+  try {
+    const h = (await getJson(base + new URLSearchParams(q))).hourly, m = MODELS[0].id;
+    return complete(consensus({ time: h.time, ["temperature_2m_" + m]: h.temperature_2m, ["snowfall_" + m]: h.snowfall }, nowHour, true));
+  } catch (e) { console.error(p.id, "secours", e); return null; }
 }
 
 Deno.serve(async (req) => {
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const { data: cfgRows } = await db.from("app_config").select("key,value");
+  const { data: cfgRows, error: cfgErr } = await db.from("app_config").select("key,value");
+  if (cfgErr) return Response.json({ error: cfgErr.message }, { status: 500 });
   const cfg = Object.fromEntries((cfgRows ?? []).map((r: any) => [r.key, r.value]));
-  if (req.headers.get("x-cron-secret") !== cfg.cron_secret) return new Response("forbidden", { status: 403 });
-  const url = new URL(req.url);
-  const test = url.searchParams.get("test") === "1", force = url.searchParams.get("force") === "1";
-  const today = new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris" }).format(new Date());
+  if (!cfg.cron_secret || req.headers.get("x-cron-secret") !== cfg.cron_secret) return new Response("forbidden", { status: 403 });
+  const sp = new URL(req.url).searchParams;
+  const dry = sp.get("dry") === "1", test = sp.get("test") === "1", force = sp.get("force") === "1";
+  const part = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" }).format(new Date()); // AAAA-MM-JJ HH:MM
+  const today = part.slice(0, 10), hhmm = part.slice(11, 16), ph = force ? "final" : phase(hhmm);
 
-  if (!test && !force) {
-    // Jamais avant 7 h 30, heure de Paris (la tâche tourne à 5 h 30 et 6 h 30 UTC pour couvrir l'heure d'été et d'hiver)
-    const hhmm = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
-    if (hhmm < "07:25") return Response.json({ skipped: "trop tôt (" + hhmm + ")" });
-    const { data: done } = await db.from("alert_log").select("day").eq("day", today).maybeSingle();
-    if (done) return Response.json({ skipped: "déjà fait aujourd'hui" });
+  let row: any = null;
+  if (!test && !dry) {
+    if (ph === "wait" || ph === "closed") return Response.json({ skipped: `hors créneau (${hhmm})` });
+    const { data, error } = await db.from("alert_log").select("*").eq("day", today).maybeSingle();
+    if (error) return Response.json({ error: error.message }, { status: 500 }); // réessai dans 10 min, jamais d'envoi à l'aveugle
+    row = data;
+    if (row && row.status !== "en_cours" && !force) return Response.json({ skipped: "déjà fait aujourd'hui" });
   }
-  const byPlace: Record<string, { type: string; text: string }[]> = {};
-  for (const p of PLACES) { try { byPlace[p.id] = await alertsFor(p); } catch (_) { byPlace[p.id] = []; } }
 
+  const found = await Promise.all(PLACES.map((p) => look(p, `${today}T${hhmm.slice(0, 2)}`)));
+  const results = Object.fromEntries(PLACES.map((p, k) => [p.id, found[k]]));
+  const missing = found.some((c) => !c), text = summary(PLACES, results);
+  if (dry) return Response.json({ today, hhmm, text, message: message(PLACES, results, {}, false), results });
+
+  const delivered: number[] = force ? [] : [...(row?.delivered ?? [])];
+  const save = async (status: string) => {
+    if (test) return;
+    const { error } = await db.from("alert_log").upsert({ day: today, summary: text, sent: delivered.length, status, delivered, attempts: (row?.attempts ?? 0) + 1 });
+    if (error) console.error("journal", error.message);
+  };
+  // Météo incomplète : on attend le prochain essai, sauf au dernier.
+  if (missing && ph === "try" && !test) { await save("en_cours"); return Response.json({ retry: text }); }
+
+  const { data: subs, error: subErr } = await db.from("push_subscriptions").select("*");
+  if (subErr) { await save("en_cours"); return Response.json({ error: subErr.message }, { status: 500 }); }
   webpush.setVapidDetails(cfg.vapid_subject, cfg.vapid_public, cfg.vapid_private);
-  const { data: subs } = await db.from("push_subscriptions").select("*");
-  let sent = 0; const summary: string[] = [];
-  for (const p of PLACES) for (const a of byPlace[p.id]) summary.push(`${p.name} : ${a.text}`);
-
+  let failed = 0;
   for (const s of subs ?? []) {
-    const lines: string[] = [];
-    if (test) lines.push("Test : les alertes du matin fonctionnent ✓");
-    for (const p of PLACES) {
-      const mine = byPlace[p.id].filter((a) => s.prefs?.[`${p.id}-${a.type}`] !== false);
-      if (mine.length) lines.push(`${p.name} : ${mine.map((a) => a.text).join(" et ")}.`);
-    }
-    if (!lines.length) continue;
-    const hasFrost = !test && lines.join(" ").includes("gel"), hasSnow = !test && lines.join(" ").includes("neige");
-    const title = test ? "Météo Maison" : hasFrost && hasSnow ? "Gel et neige aujourd'hui" : hasSnow ? "Neige aujourd'hui" : "Alerte gel";
+    if (delivered.includes(s.id)) continue;
+    const m = message(PLACES, results, s.prefs, test);
+    if (!m) continue;
     try {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-        JSON.stringify({ title, body: lines.join("\n"), tag: "meteo-" + today, url: "./#meteo" }), { TTL: 6 * 3600, urgency: "high" });
-      sent++;
+        JSON.stringify({ ...m, tag: "meteo-" + today, url: "./#meteo" }), { TTL: 6 * 3600, urgency: "high", timeout: 8000 });
+      delivered.push(s.id);
     } catch (e: any) {
-      if (e?.statusCode === 404 || e?.statusCode === 410) await db.from("push_subscriptions").delete().eq("id", s.id);
+      if (e?.statusCode === 404 || e?.statusCode === 410) await db.from("push_subscriptions").delete().eq("id", s.id); // téléphone désinscrit
+      else { failed++; console.error("envoi", s.id, e?.statusCode ?? e?.message); }
     }
   }
-  if (!test) await db.from("alert_log").upsert({ day: today, summary: summary.join(" | ") || "aucune alerte", sent });
-  return Response.json({ today, alerts: summary, subscribers: subs?.length ?? 0, sent });
+  const status = failed ? (ph === "try" ? "en_cours" : "partiel") : found.every((c) => !c) ? "panne" : missing ? "partiel" : "ok";
+  await save(status);
+  return Response.json({ today, status, text, subscribers: subs?.length ?? 0, sent: delivered.length, failed });
 });

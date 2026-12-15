@@ -22,7 +22,7 @@ Adresse : `https://<votre-compte>.github.io/meteo-maison/`.
 Dans l'appli installée : cloche en haut à droite › **Activer les notifications** › Autoriser.
 Vous pouvez choisir lieu par lieu (gel, neige) et envoyer une notification test.
 
-À savoir : sur iPhone, une appli web ne peut pas se réveiller toute seule. Les alertes sont vérifiées à chaque ouverture puis toutes les 15 minutes tant que l'appli est ouverte. Sur Android (Chrome), elle vérifie aussi en arrière-plan.
+Chaque matin à 7 h 30, le serveur (Supabase) croise trois modèles météo et envoie au plus une notification, seulement s'il y a un risque de gel ou au moins 0,5 cm de neige. Si la météo ne répond pas, il réessaie toutes les 10 minutes jusqu'à 9 h, puis prévient qu'il n'a pas pu vérifier.
 
 ## 4. Webcam
 L'onglet Webcam affiche le flux en direct de la station (lecteur IPCamLive du site croixdebauzon.com). S'il reste noir, la caméra est en maintenance.
@@ -33,4 +33,7 @@ L'onglet Webcam affiche le flux en direct de la station (lecteur IPCamLive du si
 - `sw.js` : fonctionnement hors ligne et notifications
 - `manifest.webmanifest` + `icons/` : installation et icône
 
-Données météo : Open-Meteo (gratuit, sans clé). Radar : Windy.
+- `supabase/functions/` : copie du code serveur (`daily-alerts`, `suivi`, `subscribe`)
+- `tests/` : `node --test tests/*.test.mjs` avant chaque mise en ligne
+
+Prévisions : Open-Meteo (Météo-France, ECMWF, DWD). Relevés de pluie et de température : Météo-France (data.gouv.fr). Radar : RainViewer.
