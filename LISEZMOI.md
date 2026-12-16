@@ -1,5 +1,7 @@
 # Météo Maison : installation
 
+Chaque téléphone choisit ses communes au premier lancement. Le bouton Réglages (roue dentée) sert à les supprimer, les réordonner et régler les alertes ; les deux premières ont une grande carte et des notifications.
+
 ## 1. Mettre l'appli en ligne (une seule fois)
 Une appli web (PWA) doit être hébergée en **https** pour s'installer sur iPhone. Deux options gratuites :
 

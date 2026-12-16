@@ -1,6 +1,6 @@
 /* Recherche de lieux : communes de France (geo.api.gouv.fr) et autres lieux (Open-Meteo), sans clé. Calculs testés par tests/lieux.test.mjs. */
 const LIEUX = (() => {
-  const MAX = 8, r3 = x => Math.round(x * 1000) / 1000;
+  const MAX = 10, r3 = x => Math.round(x * 1000) / 1000;
   const COUNTRY = c => { try { return new Intl.DisplayNames(['fr'], { type: 'region' }).of(c); } catch (e) { return c; } };
   /* Un lieu tel que l'appli l'utilise ; seuils d'alerte un peu plus hauts en altitude */
   function make(o) {
@@ -28,6 +28,18 @@ const LIEUX = (() => {
     const top = fr.filter(g => g.exact && !out.some(p => key(p.name) === key(q)));
     return [...top.map(g => g.p), ...out, ...fr.filter(g => !top.includes(g)).map(g => g.p), ...ab.slice(0, 3).map(g => g.p)].filter((p, k, a) => a.findIndex(x => x.id === p.id) === k).slice(0, 8);
   }
+  /* Remplace un résultat par le lieu réglé finement quand c'est le même, et propose la station de Bauzon, absente des annuaires */
+  function tune(list, builtin, q) {
+    const [andiol, bauzon] = builtin, out = list.map(p => key(p.name) === 'saint andiol' && same(p, andiol) ? andiol : p), k = key(q);
+    return k.length >= 4 && ('la croix de bauzon'.includes(k) || 'station de bauzon'.includes(k) || k.includes('bauzon') || k === 'la souche') ? [bauzon, ...out] : out;
+  }
+  /* Liste gardée sur le téléphone ; les deux premiers lieux ont une grande carte, les suivants une ligne (moins de données) */
+  const pack = list => list.map(p => p.fav ? { ...p, light: undefined } : { id: p.id });
+  function unpack(saved, builtin) {
+    return (Array.isArray(saved) ? saved : []).map(p => p && (builtin.find(b => b.id === p.id) || (p.fav && typeof p.lat === 'number' ? p : null))).filter((p, k, a) => p && a.findIndex(x => x && x.id === p.id) === k).slice(0, MAX);
+  }
+  /* Deux lieux assez proches tiennent sur une même carte radar */
+  const joint = a => a.length === 2 && Math.abs(a[0].lat - a[1].lat) <= 2.2 && Math.abs(a[0].lon - a[1].lon) <= 3;
   const F = 'fields=nom,centre,departement,codesPostaux';
   async function search(q, get) {
     q = q.trim(); const cp = /^\d{5}$/.test(q);
@@ -45,5 +57,5 @@ const LIEUX = (() => {
   }
   /* Code du département d'un lieu-dit, pour la vigilance */
   const depOf = (p, get) => near(p.lat, p.lon, get).then(x => x.dep);
-  return { MAX, make, merge, search, near, depOf };
+  return { MAX, make, merge, search, near, depOf, tune, pack, unpack, joint };
 })();

@@ -1,5 +1,8 @@
 // Enregistre / met à jour / supprime l'abonnement push d'un téléphone.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { cleanPlaces, cleanPrefs } from "./lieux.js";
+
+const MAX_PHONES = 300; // garde-fou : services météo gratuits
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -27,10 +30,11 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "méthode" }, 405);
   const p256dh = String(sub?.keys?.p256dh ?? ""), auth = String(sub?.keys?.auth ?? "");
   if (!p256dh || !auth || p256dh.length > 200 || auth.length > 100) return json({ error: "clés invalides" }, 400);
-  const prefs: Record<string, boolean> = {};
-  for (const [k, v] of Object.entries(body?.prefs ?? {})) if (/^(andiol|bauzon)-(frost|snow|wind|rain|storm|vigi)$/.test(k)) prefs[k] = v === true;
+  const { count } = await db.from("push_subscriptions").select("id", { count: "exact", head: true }).neq("endpoint", endpoint);
+  if ((count ?? 0) >= MAX_PHONES) return json({ error: "trop de téléphones inscrits" }, 429);
+  const prefs = cleanPrefs(body?.prefs), places = cleanPlaces(body?.places);
   const { error } = await db.from("push_subscriptions").upsert(
-    { endpoint, p256dh, auth, prefs, user_agent: (req.headers.get("user-agent") ?? "").slice(0, 200), updated_at: new Date().toISOString() },
+    { endpoint, p256dh, auth, prefs, places, user_agent: (req.headers.get("user-agent") ?? "").slice(0, 200), updated_at: new Date().toISOString() },
     { onConflict: "endpoint" },
   );
   if (error) return json({ error: error.message }, 500);

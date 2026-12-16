@@ -1,8 +1,10 @@
 /* Logique partagée entre la page et le service worker : lieux, API, alertes. */
-const PLACES = [
+// Lieux réglés finement (stations de mesure, seuils) ; chaque téléphone choisit les siens, voir MES dans index.html
+const BUILTIN = [
   { id: 'andiol', name: 'Saint-Andiol', short: 'St-Andiol', sub: 'Bouches-du-Rhône · 70 m', lat: 43.8336, lon: 4.9456, elev: null, gust: 80, rain: 30, dep: '13', deco: 'provence' },
   { id: 'bauzon', name: 'La Croix de Bauzon', short: 'Bauzon', sub: 'Ardèche · station 1 365 m', lat: 44.6294, lon: 4.0907, elev: 1365, gust: 90, rain: 80, dep: '07', deco: 'mountain' }
 ];
+let PLACES = BUILTIN.slice(); // les deux lieux principaux de ce téléphone
 
 /* <consensus> */
 const MODELS = [
@@ -67,7 +69,7 @@ const BEST = { andiol: 'meteofrance_seamless' };
 function apiUrl(p, models) {
   const q = new URLSearchParams({
     latitude: p.lat, longitude: p.lon, timezone: p.tz || 'Europe/Paris',
-    past_days: p.fav ? 2 : 31, forecast_days: 8, wind_speed_unit: 'kmh',
+    past_days: p.light ? 2 : 31, forecast_days: 8, wind_speed_unit: 'kmh',
     minutely_15: 'precipitation,snowfall', past_minutely_15: 4, forecast_minutely_15: 13,
     current: 'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m',
     hourly: 'temperature_2m,precipitation,precipitation_probability,snowfall,weather_code,wind_speed_10m,wind_gusts_10m,cloud_cover,is_day',

@@ -1,7 +1,7 @@
 {
-  "name": "Météo Maison — Saint-Andiol & Croix de Bauzon",
+  "name": "Météo Maison",
   "short_name": "Météo Maison",
-  "description": "Météo, radar, pluviométrie, webcam et alertes gel/neige pour Saint-Andiol et La Croix de Bauzon.",
+  "description": "Météo, radar, pluviométrie, jardin et alertes pour les communes de votre choix.",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",

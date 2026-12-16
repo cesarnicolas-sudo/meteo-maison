@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import vm from 'node:vm';
-const ctx = vm.createContext({ Intl }); vm.runInContext(fs.readFileSync(new URL('../lieux.js', import.meta.url), 'utf8') + ';globalThis.L=LIEUX', ctx); const { make, merge, search, near } = ctx.L;
+const ctx = vm.createContext({ Intl }); vm.runInContext(fs.readFileSync(new URL('../lieux.js', import.meta.url), 'utf8') + ';globalThis.L=LIEUX', ctx); const { make, merge, search, near, tune, pack, unpack, joint } = ctx.L;
 const com = (nom, lat, lon, dep = 'Savoie', cp = '73000') => ({ nom, centre: { coordinates: [lon, lat] }, departement: { nom: dep }, codesPostaux: [cp] });
 const geo = (name, latitude, longitude, country_code = 'FR', elevation = 100, admin2 = 'Savoie') => ({ name, latitude, longitude, country_code, elevation, admin1: 'Région', admin2 });
 const names = a => [...a.map(p => p.name)];
@@ -13,3 +13,14 @@ test('recherche : code postal, chiffres incomplets, panne', async () => {
   assert.equal((await search('brest', async u => { if (u.includes('open-meteo')) throw 0; return [com('Brest', 48.4, -4.5)]; })).length, 1);
 });
 test('ma position', async () => { assert.equal((await near(48.39, -4.49, async () => [{ nom: 'Brest', departement: { nom: 'Finistère' } }])).name, 'Brest'); const s = await near(37, 23, async () => []); assert.equal(s.name, 'Ma position'); assert.equal(s.fr, false); });
+const B = [{ id: 'andiol', name: 'Saint-Andiol', lat: 43.8336, lon: 4.9456 }, { id: 'bauzon', name: 'La Croix de Bauzon', lat: 44.6294, lon: 4.0907 }];
+test('lieux réglés finement retrouvés par la recherche', () => {
+  assert.equal(tune(merge([com('Saint-Andiol', 43.83, 4.94)], [], 'saint andiol'), B, 'saint andiol')[0].id, 'andiol');
+  assert.equal(tune([], B, 'bauzon')[0].id, 'bauzon'); assert.equal(tune([], B, 'La Croix de Bau')[0].id, 'bauzon'); assert.equal(tune([], B, 'croix').length, 1); assert.equal(tune([], B, 'lac').length, 0); assert.equal(tune([], B, '').length, 0);
+});
+test('liste gardée : aller-retour, doublons et données cassées', () => {
+  const p = make({ name: 'Brest', lat: 48.4, lon: -4.5, fr: true, dep: '29' }), s = JSON.parse(JSON.stringify(pack([B[1], p])));
+  assert.deepEqual(s[0], { id: 'bauzon' }); const u = unpack(s, B); assert.equal(u[0], B[1]); assert.equal(u[1].dep, '29');
+  assert.equal(unpack([{ id: 'andiol' }, { id: 'andiol' }, null, { id: 'inconnu' }, 5], B).length, 1); assert.equal(unpack('x', B).length, 0);
+});
+test('même carte radar seulement si les deux lieux sont proches', () => { assert.equal(joint(B), true); assert.equal(joint([B[0], { lat: 48.4, lon: -4.5 }]), false); assert.equal(joint([B[0]]), false); });

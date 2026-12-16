@@ -3,10 +3,13 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 import { consensus, MODELS } from "./consensus.js";
 import { message, phase, summary } from "./envoi.js";
+import { batches, keyOf, pickFor, unique } from "./tournee.js";
 import { VIGI } from "./vigilance.js";
 
-const PLACES = [
-  { id: "andiol", name: "Saint-Andiol", lat: 43.8336, lon: 4.9456, elev: null as number | null, gust: 80, rain: 30, dep: "13" },
+type Place = { id: string; name: string; lat: number; lon: number; elev: number | null; gust: number; rain: number; dep: string | null };
+// Lieux par défaut (téléphones inscrits avant le choix des lieux) ; les seuls dont le détail est écrit au journal, lisible par l'appli.
+const PLACES: Place[] = [
+  { id: "andiol", name: "Saint-Andiol", lat: 43.8336, lon: 4.9456, elev: null, gust: 80, rain: 30, dep: "13" },
   { id: "bauzon", name: "La Croix de Bauzon", lat: 44.6294, lon: 4.0907, elev: 1365, gust: 90, rain: 80, dep: "07" },
 ];
 
@@ -24,7 +27,7 @@ async function getJson(url: string) {
 }
 const VARS = ["temperature_2m", "snowfall", "cloud_cover", "wind_speed_10m", "wind_gusts_10m", "precipitation", "weather_code"];
 /* Trois modèles croisés ; si cette demande échoue, prévision automatique seule. null = météo indisponible. */
-async function look(p: typeof PLACES[0], nowHour: string) {
+async function look(p: Place, nowHour: string) {
   const q: Record<string, string> = { latitude: String(p.lat), longitude: String(p.lon), timezone: "Europe/Paris", forecast_days: "3", hourly: VARS.join(","), wind_speed_unit: "kmh" };
   if (p.elev) q.elevation = String(p.elev);
   const base = "https://api.open-meteo.com/v1/forecast?";
@@ -39,12 +42,16 @@ async function look(p: typeof PLACES[0], nowHour: string) {
   } catch (e) { console.error(p.id, "secours", e); return null; }
 }
 
-/* Vigilance orange ou rouge par lieu ; null si la source ne répond pas (noté au journal, n'empêche pas les autres alertes). */
-async function vigilance() {
+/* Vigilance orange ou rouge par département ; null si la source ne répond pas (noté au journal, n'empêche pas les autres alertes). */
+async function vigilance(places: Place[]): Promise<Record<string, { level: number; text: string }[]> | null> {
+  const deps = [...new Set(places.map((p) => p.dep).filter(Boolean))] as string[], now = Date.now(), out: Record<string, any[]> = {};
   try {
-    const [list, stamp] = await Promise.all(VIGI.urls(PLACES.map((p) => p.dep)).map(getJson)), now = Date.now(), v = VIGI.read(list, stamp, now);
-    if (!v) throw new Error("publication absente ou trop ancienne");
-    return Object.fromEntries(PLACES.map((p) => [p.id, ((v.deps as any)[p.dep] ?? []).filter((x: any) => x.level >= 3).map((x: any) => ({ level: x.level, text: VIGI.text(x, now) }))]));
+    for (let k = 0; k < deps.length; k += 8) {
+      const [list, stamp] = await Promise.all(VIGI.urls(deps.slice(k, k + 8)).map((u: string) => getJson(u))), v = VIGI.read(list, stamp, now);
+      if (!v) throw new Error("publication absente ou trop ancienne");
+      for (const [d, a] of Object.entries(v.deps as any)) out[d] = (a as any[]).filter((x) => x.level >= 3).map((x) => ({ level: x.level, text: VIGI.text(x, now) }));
+    }
+    return out;
   } catch (e) { console.error("vigilance", e); return null; }
 }
 
@@ -68,10 +75,15 @@ Deno.serve(async (req) => {
     if (row && row.status !== "en_cours" && !force) return Response.json({ skipped: "déjà fait aujourd'hui" });
   }
 
-  const [vigi, ...found] = await Promise.all([vigilance(), ...PLACES.map((p) => look(p, `${today}T${hhmm.slice(0, 2)}`))]);
-  const results = Object.fromEntries(PLACES.map((p, k) => [p.id, found[k]]));
-  const missing = found.some((c) => !c), text = summary(PLACES, results, vigi);
-  if (dry) return Response.json({ today, hhmm, text, message: message(PLACES, results, {}, false, vigi ?? {}), vigi, results });
+  const { data: subs, error: subErr } = await db.from("push_subscriptions").select("*");
+  if (subErr) return Response.json({ error: subErr.message }, { status: 500 }); // nouvel essai dans 10 min
+  const all: Place[] = unique(PLACES, subs ?? []), nowHour = `${today}T${hhmm.slice(0, 2)}`;
+  const [vigiDep, found] = await Promise.all([vigilance(all), batches(all, 6, (p: Place) => look(p, nowHour))]);
+  const byKey = new Map(all.map((p, k) => [keyOf(p), found[k]]));
+  const vigiFor = (places: Place[]) => vigiDep ? Object.fromEntries(places.map((p) => [p.id, (p.dep && vigiDep[p.dep]) || []])) : null;
+  const build = (places: Place[], prefs: any, t: boolean) => message(places, pickFor(places, byKey), prefs, t, vigiFor(places) ?? {});
+  const missing = found.some((c) => !c), text = summary(PLACES, pickFor(PLACES, byKey), vigiFor(PLACES));
+  if (dry) return Response.json({ today, hhmm, text, message: build(PLACES, {}, false), phones: subs?.length ?? 0, places: all.length, missing: found.filter((c) => !c).length, vigilance: vigiDep !== null, results: pickFor(PLACES, byKey) });
 
   const delivered: number[] = force ? [] : [...(row?.delivered ?? [])];
   const save = async (status: string) => {
@@ -79,16 +91,15 @@ Deno.serve(async (req) => {
     const { error } = await db.from("alert_log").upsert({ day: today, summary: text, sent: delivered.length, status, delivered, attempts: (row?.attempts ?? 0) + 1 });
     if (error) console.error("journal", error.message);
   };
-  // Météo incomplète : on attend le prochain essai, sauf au dernier.
-  if (missing && ph === "try" && !test) { await save("en_cours"); return Response.json({ retry: text }); }
 
-  const { data: subs, error: subErr } = await db.from("push_subscriptions").select("*");
-  if (subErr) { await save("en_cours"); return Response.json({ error: subErr.message }, { status: 500 }); }
   webpush.setVapidDetails(cfg.vapid_subject, cfg.vapid_public, cfg.vapid_private);
-  let failed = 0;
+  let failed = 0, waiting = 0;
   for (const s of subs ?? []) {
     if (delivered.includes(s.id)) continue;
-    const m = message(PLACES, results, s.prefs, test, vigi ?? {});
+    const mine: Place[] = s.places?.length ? s.places : PLACES;
+    // Météo incomplète pour ce téléphone : on attend le prochain essai, sauf au dernier. Les autres ne sont pas retardés.
+    if (ph === "try" && !test && mine.some((p) => !byKey.get(keyOf(p)))) { waiting++; continue; }
+    const m = build(mine, s.prefs, test);
     if (!m) continue;
     try {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
@@ -99,7 +110,7 @@ Deno.serve(async (req) => {
       else { failed++; console.error("envoi", s.id, e?.statusCode ?? e?.message); }
     }
   }
-  const status = failed ? (ph === "try" ? "en_cours" : "partiel") : found.every((c) => !c) ? "panne" : missing ? "partiel" : "ok";
+  const status = failed || waiting ? (ph === "try" ? "en_cours" : "partiel") : found.every((c) => !c) ? "panne" : missing ? "partiel" : "ok";
   await save(status);
-  return Response.json({ today, status, text, subscribers: subs?.length ?? 0, sent: delivered.length, failed });
+  return Response.json({ today, status, text, subscribers: subs?.length ?? 0, sent: delivered.length, failed, waiting });
 });
