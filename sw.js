@@ -1,7 +1,7 @@
 /* Service worker : appli installable, fonctionnement hors ligne, contrôle des alertes en arrière-plan (Android/Chrome). */
 importScripts('alerts.js?v=14');
 
-const VERSION = 'meteo-v24';
+const VERSION = 'meteo-v25';
 const SHELL = ['./', 'index.html', 'alerts.js?v=14', 'chalet.js?v=2', 'jardin.js?v=1', 'lieux.js?v=3', 'vigilance.js?v=1', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
