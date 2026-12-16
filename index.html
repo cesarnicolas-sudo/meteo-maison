@@ -317,6 +317,18 @@ footer{margin-top:24px;font-size:12px;color:var(--dim);text-align:center}
 .prefs{width:100%;border-collapse:collapse}.prefs th{font-weight:500;font-size:12px;color:var(--mute);padding:8px 0;text-align:center}.prefs td{padding:8px 0;border-top:1px solid var(--line);text-align:center}.prefs td:first-child{text-align:left}
 .prefs .switch{display:inline-flex;padding:0;min-height:44px;border:0;justify-content:center}
 
+/* Autres lieux */
+.favs{background:var(--panel);border-radius:var(--r);overflow:hidden;box-shadow:0 10px 24px -14px rgba(28,90,160,.55)}
+.fav{display:grid;grid-template-columns:40px minmax(0,1fr) auto auto 16px;gap:10px;align-items:center;width:100%;text-align:left;padding:10px 14px;min-height:60px;border-bottom:1px solid var(--line)}
+.fav:last-child{border-bottom:0}
+.fav svg.w{width:40px;height:40px}.fav b{display:block;font:500 17px/1.2 Fredoka,sans-serif;overflow-wrap:anywhere}.fav small{font-size:12px;color:var(--mute);display:block}
+.fav .t{font:500 26px/1 Fredoka,sans-serif}.fav .mm{text-align:right}
+.fav .al{color:var(--warn);font-weight:600}
+.fav:focus-visible{outline:3px solid var(--ice);outline-offset:-3px}
+.find{position:relative}.find input{width:100%;min-height:50px;font:400 17px Figtree,sans-serif;border-radius:16px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:10px 14px}
+.find input:focus{outline:2px solid var(--ice);outline-offset:1px}
+.hits{margin-top:10px}.hits .fav{grid-template-columns:minmax(0,1fr) 16px}
+
 /* Chalet */
 .go{display:flex;gap:12px;align-items:center;border-radius:var(--r);padding:16px 18px;background:var(--t);border:1px solid var(--c);color:var(--k)}
 .go small{display:block;font-size:13px}
@@ -338,6 +350,7 @@ footer{margin-top:24px;font-size:12px;color:var(--dim);text-align:center}
 <div class="wrap">
   <header>
     <h1>Météo Maison<small id="updated">Chargement…</small></h1>
+    <button class="icon-btn" id="btnFind" aria-label="Chercher un lieu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg></button>
     <button class="icon-btn" id="btnRefresh" aria-label="Actualiser"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg></button>
     <button class="icon-btn" id="btnBell" aria-label="Alertes et notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="dot" id="bellDot" hidden></span></button>
   </header>
@@ -347,6 +360,7 @@ footer{margin-top:24px;font-size:12px;color:var(--dim);text-align:center}
     <div class="stale" id="stale" role="status" hidden></div>
     <div class="alerts" id="alerts"></div>
     <div class="cards" id="cards"><div class="skel"></div><div class="skel"></div></div>
+    <div id="favs"></div>
   </section>
 
   <!-- RADAR -->
@@ -399,7 +413,7 @@ footer{margin-top:24px;font-size:12px;color:var(--dim);text-align:center}
     <p class="note">Flux vidéo de la station (IPCamLive). Si l'image reste noire ou affiche « offline », la caméra est en maintenance côté station.</p>
   </section>
 
-  <footer>Prévisions : Open-Meteo (Météo-France, ECMWF, DWD) · Relevés : Météo-France · Radar : RainViewer · Fond de carte : OpenStreetMap</footer>
+  <footer>Prévisions : Open-Meteo (Météo-France, ECMWF, DWD) · Relevés : Météo-France · Radar : RainViewer · Communes : geo.api.gouv.fr · Fond de carte : OpenStreetMap</footer>
 </div>
 
 <nav class="tabs" aria-label="Sections"><div class="in">
@@ -416,9 +430,10 @@ footer{margin-top:24px;font-size:12px;color:var(--dim);text-align:center}
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="alerts.js?v=11"></script>
+<script src="alerts.js?v=12"></script>
 <script src="chalet.js?v=2"></script>
 <script src="jardin.js?v=1"></script>
+<script src="lieux.js?v=1"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -494,7 +509,9 @@ const ICO = {
   chev: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>',
   close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>'
 };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const DECO = {
+  plain: `<svg viewBox="0 0 360 130" preserveAspectRatio="xMaxYMax slice"><path d="M90 108c60-34 110-34 160-20s80-8 110-6v48H90z" fill="#9ed3b4"/><path class="gr" d="M0 120C80 100 150 108 220 100s100-8 140-6v36H0z" fill="#7ccf8c"/><g transform="translate(250 62)"><path d="M0 18h18v22H0z" fill="#fff3dc"/><path d="M-3 19L9 6l12 13z" fill="#d63c30"/><path d="M22 24h26v16H22z" fill="#ffe1ad"/><path d="M19 25l16-10 16 10z" fill="#e8673f"/><path d="M52 8h12v32H52z" fill="#fff3dc"/><path d="M50 9l8-16 8 16z" fill="#4f8fd0"/><path class="win" d="M6 26h6v8H6zM31 29h7v7h-7zM55 18h6v7h-6z" fill="#4f9fd8"/></g><g fill="#2f8f63"><circle cx="224" cy="92" r="12"/><circle cx="238" cy="98" r="9"/><circle cx="334" cy="92" r="11"/></g><path class="gr2" d="M0 128c90-16 190-14 360-24v26H0z" fill="#5dbb78"/></svg>`,
   mountain: `<svg viewBox="0 0 360 130" preserveAspectRatio="xMaxYMax slice"><path d="M120 130L196 52l26 24 38-46 46 50 22-18 60 68z" fill="#7fb0dc"/><path d="M260 30l29 31-12-4-10 9-9-11-13 6-6-6zM196 52l17 16-9-2-8 6-8-7-8 3z" fill="#fff"/><path class="gr" d="M0 118C70 96 130 112 200 100S310 82 360 90v40H0z" fill="#6cc784"/><g fill="#2f8f63"><path transform="translate(206 98) scale(0.95)" d="M0-30L8-17H4L11-6H5L13 5H-13L-5-6H-11L-4-17H-8Z"/><path transform="translate(226 100) scale(0.75)" d="M0-30L8-17H4L11-6H5L13 5H-13L-5-6H-11L-4-17H-8Z"/><path transform="translate(344 90) scale(1)" d="M0-30L8-17H4L11-6H5L13 5H-13L-5-6H-11L-4-17H-8Z"/><path transform="translate(326 92) scale(0.7)" d="M0-30L8-17H4L11-6H5L13 5H-13L-5-6H-11L-4-17H-8Z"/></g><g transform="translate(262 72)"><path d="M3 12h36v19H3z" fill="#c9793f"/><path d="M-3 14L21-4l24 18-3 4L21 2 0 18z" fill="#d63c30"/><path class="win" d="M9 17h8v7H9zM26 17h8v7h-8z" fill="#fff3c9"/></g><path class="gr2" d="M0 128c90-18 190-14 360-22v24H0z" fill="#4fb56f"/></svg>`,
   provence: `<svg viewBox="0 0 360 130" preserveAspectRatio="xMaxYMax slice"><path d="M110 104c50-30 90-34 130-24s80-16 120-8v40H110z" fill="#a5cdb0"/><path class="gr" d="M0 120C80 98 150 106 220 98s100-6 140-4v36H0z" fill="#f6cf5c"/><g fill="#2f8f63"><path d="M222 104c-9-18-7-39 0-52 7 13 9 34 0 52z"/><path d="M238 104c-9-13-7-28 0-38 7 10 9 25 0 38z"/><path d="M340 104c-9-12-7-26 0-34 7 8 9 22 0 34z"/></g><g transform="translate(262 68)"><path d="M0 10h44v24H0z" fill="#ffe1ad"/><path d="M44 18h20v16H44z" fill="#ffd08f"/><path d="M-4 11L22-1l26 12zM44 19l11-6 13 6z" fill="#e8673f"/><path class="win" d="M8 16h7v9H8zM29 16h7v9h-7z" fill="#4f9fd8"/></g><path class="gr2" d="M196 130c30-22 90-30 164-32v32z" fill="#a78bf5"/><g fill="none" stroke="#7a56dd" stroke-width="3.5" stroke-linecap="round" opacity=".75"><path d="M222 127c34-14 80-20 138-22M248 130c30-10 66-14 112-16M284 131c22-5 46-7 76-8"/></g></svg>`
 };
@@ -586,7 +603,7 @@ function todayRain(d) { const i = hourIndex(d), day = d.current.time.slice(0, 10
 
 /* ---------- Feuille détail ---------- */
 function openPlace(id) {
-  const p = PLACES.find(x => x.id === id), d = DATA[id]; if (!d) return;
+  const p = placeOf(id), d = DATA[id]; if (!p || !d) return;
   const c = d.current, ti = todayIdx(d), i = hourIndex(d), [label, kind] = wx(c.weather_code);
   const hours = []; for (let k = i; k < Math.min(i + 25, d.hourly.time.length); k++) {
     const pr = d.hourly.precipitation[k], pp = d.hourly.precipitation_probability[k], sn = d.hourly.snowfall[k];
@@ -607,21 +624,94 @@ function openPlace(id) {
   }).join('');
   const rs = rainStats(d);
   $('#pane').innerHTML = `<div class="grab"></div>
-    <div class="sheet-head"><h3 id="sheetTitle">${p.name}<small>${p.sub}</small></h3><button class="icon-btn" data-close aria-label="Fermer">${ICO.close}</button></div>
+    <div class="sheet-head"><h3 id="sheetTitle">${esc(p.name)}<small>${esc(subOf(p))}</small></h3><button class="icon-btn" data-close aria-label="Fermer">${ICO.close}</button></div>
+    ${p.fav ? `<div class="row-btns" style="margin:0 0 10px"><button class="chip ${isFav(id) ? '' : 'primary'}" id="favKeep" type="button">${isFav(id) ? 'Retirer de mes lieux' : 'Garder ce lieu'}</button><button class="chip" id="favRadar" type="button">Voir sur le radar</button></div>${favAlerts(p, d)}` : ''}
     <div class="card"><div class="scene ${skyClass(kind, !!c.is_day)}"><div class="deco">${DECO[p.deco]}</div>
       <div class="card-top"><div class="hero" style="margin:0"><div class="temp num">${f0(c.temperature_2m)}<sup>°C</sup></div><div class="cond"><b>${label}</b><span>Ressenti ${f0(c.apparent_temperature)}° · ${f0(d.daily.temperature_2m_min[ti])}° / ${f0(d.daily.temperature_2m_max[ti])}°</span></div></div>${icon(kind, !!c.is_day)}</div></div></div>
     <div class="stats" style="margin-top:12px">
       <div class="stat"><small>Vent</small><b class="num">${arrow(c.wind_direction_10m)}${f0(c.wind_speed_10m)} <em>km/h</em></b><em>de ${dirName(c.wind_direction_10m)} · rafales ${f0(c.wind_gusts_10m)}</em></div>
       <div class="stat"><small>Humidité</small><b class="num">${f0(c.relative_humidity_2m)} <em>%</em></b><em>&nbsp;</em></div>
-      <div class="stat"><small>Pluie 24 h / 7 j</small><b class="num">${mm(rs.h24)} <em>mm</em></b><em>${mm(rs.d7)} mm sur 7 jours</em></div>
+      <div class="stat"><small>${p.fav ? 'Pluie, dernières 24 h' : 'Pluie 24 h / 7 j'}</small><b class="num">${mm(rs.h24)} <em>mm</em></b><em>${p.fav ? mm(rs.next) + ' mm prévus sur 7 jours' : mm(rs.d7) + ' mm sur 7 jours'}</em></div>
       <div class="stat"><small>Soleil</small><b class="num" style="font-size:19px">${d.daily.sunrise[ti].slice(11, 16)} – ${d.daily.sunset[ti].slice(11, 16)}</b><em>lever – coucher</em></div>
     </div>
+    ${p.fav ? `<h4 class="sec-title">Pluie dans les 3 heures</h4>${nowcastHtml(p)}` : ''}
     ${votesHtml(p, d)}
     <h4 class="sec-title">Prochaines 24 heures</h4><div class="hours">${hours.join('')}</div>
     <h4 class="sec-title">7 jours <span class="note" style="font-family:Inter">· touchez un jour pour le détail</span></h4><div class="days">${days}</div>`;
   $('#pane').querySelectorAll('.day>button').forEach(b => b.addEventListener('click', () => { const o = b.parentElement.classList.toggle('open'); b.setAttribute('aria-expanded', o); }));
+  if (p.fav) {
+    $('#favKeep').addEventListener('click', () => { if (isFav(id)) dropFav(id); else if (!keepFav(p)) return; openPlace(id); });
+    $('#favRadar').addEventListener('click', () => { extra = p; zone = id; renderZones(); closeSheet(); document.querySelector('.tab[data-t="radar"]').click(); setZone(); });
+  }
   openSheet();
 }
+/* ---------- Autres lieux : recherche et favoris (gardés sur ce téléphone) ---------- */
+let FAVS = ls.get('meteo-lieux-v1', []), extra = null; // extra : lieu consulté sans être gardé
+const isFav = id => FAVS.some(p => p.id === id);
+const placeOf = id => PLACES.find(p => p.id === id) || FAVS.find(p => p.id === id) || (extra && extra.id === id ? extra : null);
+const subOf = p => p.fav ? [p.area, DATA[p.id] && DATA[p.id].elevation != null ? f0(DATA[p.id].elevation) + ' m' : ''].filter(Boolean).join(' · ') : p.sub;
+function saveFavs() { ls.set('meteo-lieux-v1', FAVS); renderFavs(); renderZones(); saveData(); }
+function keepFav(p) {
+  if (FAVS.length >= LIEUX.MAX) { toast(`${LIEUX.MAX} lieux au maximum : retirez-en un d’abord.`); return false; }
+  FAVS.push(p); saveFavs(); toast('Ajouté à vos lieux'); return true;
+}
+function dropFav(id) { extra = placeOf(id); FAVS = FAVS.filter(p => p.id !== id); saveFavs(); toast('Retiré de vos lieux'); }
+function saveData() { const keep = new Set([...PLACES, ...FAVS].map(p => p.id)), pick = o => Object.fromEntries(Object.entries(o).filter(([k]) => keep.has(k))); ls.set(STORE, { ts: pick(TS), data: pick(DATA) }); }
+const alertsOf = (p, d) => { try { return age(p.id) < DEAD ? computeAlerts(p, d) : []; } catch (e) { return []; } };
+const favAlerts = (p, d) => { const a = alertsOf(p, d); return a.length ? `<div class="alerts" style="margin:0 0 10px;padding:0;flex-wrap:wrap">${a.map(x => `<div class="alert ${x.type}" style="white-space:normal;max-width:100%;flex:1 1 100%">${ICO[x.type]}<span>${esc(x.level === 'now' || x.level === 'tomorrow' ? x.title + ' : ' + x.body : x.body)}</span></div>`).join('')}</div>` : ''; };
+function favRow(p) {
+  const d = DATA[p.id], chev = ICO.chev;
+  if (!d) return `<button class="fav" data-fav="${p.id}"><span></span><span><b>${esc(p.name)}</b><small>${failed.includes(p.id) ? 'Pas de réponse, nouvel essai bientôt' : 'Chargement…'}</small></span><span></span><span></span>${chev}</button>`;
+  const c = d.current, ti = todayIdx(d), a = alertsOf(p, d)[0], old = age(p.id) > OLD, [label, kind] = wx(c.weather_code);
+  const word = a && { frost: 'Gel', snow: 'Neige', wind: 'Vent fort', rain: 'Grosses pluies', storm: 'Orage' }[a.type];
+  return `<button class="fav" data-fav="${p.id}" aria-label="Prévisions pour ${esc(p.name)}">${icon(kind, !!c.is_day)}<span><b>${esc(p.name)}</b><small>${old ? 'Il y a ' + agoTxt(age(p.id)) : word ? `<span class="al">${word}</span> · ${label}` : label}</small></span><span class="t num">${f0(c.temperature_2m)}°</span><small class="mm num">${f0(d.daily.temperature_2m_max[ti])}°<br>${f0(d.daily.temperature_2m_min[ti])}°</small>${chev}</button>`;
+}
+function renderFavs() {
+  $('#favs').innerHTML = `${FAVS.length ? `<h2 class="sec-title">Mes autres lieux</h2><div class="favs">${FAVS.map(favRow).join('')}</div>` : ''}<div class="row-btns" style="justify-content:center;margin-top:14px"><button class="chip" id="favAdd" type="button">${FAVS.length ? 'Ajouter un lieu' : 'Voir la météo d’un autre lieu'}</button></div>`;
+  $('#favAdd').addEventListener('click', openFind);
+  $('#favs').querySelectorAll('[data-fav]').forEach(b => b.addEventListener('click', () => visit(placeOf(b.dataset.fav))));
+}
+async function loadOne(p) { try { DATA[p.id] = await fetchPlace(p); TS[p.id] = Date.now(); return true; } catch (e) { return false; } }
+/* Ouvre la fiche d'un lieu, en le chargeant si besoin */
+let visiting = null;
+async function visit(p) {
+  if (!isFav(p.id)) extra = p;
+  visiting = p.id;
+  if (DATA[p.id] && age(p.id) < 14 * 60e3) return openPlace(p.id);
+  $('#pane').innerHTML = `<div class="grab"></div><div class="sheet-head"><h3 id="sheetTitle">${esc(p.name)}<small>${esc(p.area)}</small></h3><button class="icon-btn" data-close aria-label="Fermer">${ICO.close}</button></div><div class="skel"></div>`;
+  openSheet();
+  const ok = await loadOne(p), here = visiting === p.id && $('#sheet').classList.contains('open');
+  if (ok) { if (isFav(p.id)) { saveData(); renderFavs(); } if (here) openPlace(p.id); }
+  else if (here) { if (DATA[p.id]) openPlace(p.id); else { $('#pane .skel').outerHTML = '<p class="panel">Météo indisponible pour ce lieu. Vérifiez la connexion.</p><div class="row-btns"><button class="chip primary" id="again" type="button">Réessayer</button></div>'; $('#again').addEventListener('click', () => visit(p)); } }
+}
+function openFind() {
+  visiting = null;
+  $('#pane').innerHTML = `<div class="grab"></div><div class="sheet-head"><h3 id="sheetTitle">Chercher un lieu</h3><button class="icon-btn" data-close aria-label="Fermer">${ICO.close}</button></div>
+    <div class="find"><input id="q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Ville, village, station ou code postal" aria-label="Ville, village, station ou code postal"></div>
+    <div class="row-btns"><button class="chip" id="btnHere" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>Là où je suis</button></div>
+    <div id="hits" class="hits" aria-live="polite"></div>`;
+  openSheet(false);
+  const q = $('#q'), hits = $('#hits'); let t = null, n = 0;
+  q.focus();
+  const run = async () => {
+    const v = q.value.trim(), me = ++n;
+    if (v.length < 2) { hits.innerHTML = ''; return; }
+    let list; try { list = await LIEUX.search(v, u => getJson(u, 2, 8000)); } catch (e) { list = null; }
+    if (me !== n || !hits.isConnected) return;
+    hits.innerHTML = !list ? '<p class="panel">Recherche impossible. Vérifiez la connexion.</p>' : !list.length ? `<p class="panel">${/^\d+$/.test(v) ? 'Tapez un code postal complet, à 5 chiffres.' : 'Aucun lieu trouvé. Vérifiez l’orthographe.'}</p>` : `<div class="favs">${list.map((p, k) => `<button class="fav" data-hit="${k}"><span><b>${esc(p.name)}</b><small>${esc(p.area)}</small></span>${ICO.chev}</button>`).join('')}</div>`;
+    hits.querySelectorAll('[data-hit]').forEach(b => b.addEventListener('click', () => { q.blur(); const p = list[+b.dataset.hit]; visit(placeOf(p.id) || p); }));
+  };
+  q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 280); });
+  q.addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(t); run(); } });
+  $('#btnHere').addEventListener('click', () => {
+    if (!navigator.geolocation) { toast('Localisation indisponible sur cet appareil.'); return; }
+    hits.innerHTML = '<p class="panel">Recherche de votre position…</p>';
+    navigator.geolocation.getCurrentPosition(async g => { const p = await LIEUX.near(g.coords.latitude, g.coords.longitude, u => getJson(u, 1, 6000)); if (hits.isConnected) visit(p); },
+      e => { if (hits.isConnected) hits.innerHTML = `<p class="panel">${e.code === 1 ? 'Localisation refusée. Autorisez-la dans les Réglages de l’iPhone, ou tapez le nom du lieu.' : 'Position introuvable. Tapez le nom du lieu.'}</p>`; }, { timeout: 12000, maximumAge: 5 * 60e3 });
+  });
+}
+$('#btnFind').addEventListener('click', openFind);
+
 /* Accord des trois modèles et justesse récente */
 function votesHtml(p, d) {
   const c = d.models ? consensus(d.models, d.current.time, false) : null;
@@ -700,7 +790,7 @@ function renderGarden() {
     <p class="note" style="margin-top:10px">Le calcul additionne la pluie relevée à Eyragues et les prévisions, puis retire l’évaporation due au soleil, à la chaleur et au vent. Il vaut pour un potager en terre ordinaire : des semis ou des pots ont besoin d’eau plus souvent, un sol paillé moins. « J’ai arrosé » est retenu sur ce téléphone seulement.</p>`;
   $('#btnWater').addEventListener('click', () => { const w = new Set(ls.get('meteo-arrosage', [])); w.has(today) ? w.delete(today) : w.add(today); ls.set('meteo-arrosage', [...w].sort().slice(-40)); renderGarden(); });
 }
-function openSheet() { $('#sheet').classList.add('open'); $('#pane').scrollTop = 0; document.body.style.overflow = 'hidden'; setTimeout(() => { const b = $('#pane [data-close]'); b && b.focus(); }, 50); }
+function openSheet(focus = true) { $('#sheet').classList.add('open'); $('#pane').scrollTop = 0; document.body.style.overflow = 'hidden'; if (focus) setTimeout(() => { const b = $('#pane [data-close]'); b && b.focus(); }, 50); }
 function closeSheet() { $('#sheet').classList.remove('open'); document.body.style.overflow = ''; }
 $('#sheet').addEventListener('click', e => { if (e.target.closest('[data-close]')) closeSheet(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
@@ -764,10 +854,16 @@ $('#btnBell').addEventListener('click', openSettings);
 
 /* ---------- Carte : radar réel (dernière heure) + prévision AROME (3 h), repères fixes ---------- */
 const hmT = t => { const d = new Date(t); return d.getHours() + ' h ' + String(d.getMinutes()).padStart(2, '0'); };
-const G = { la0: 43.3, la1: 45.1, lo0: 3.5, lo1: 5.6, R: 12, C: 14 };
-G.pts = []; for (let r = 0; r < G.R; r++) for (let c = 0; c < G.C; c++) G.pts.push([G.la0 + (G.la1 - G.la0) * r / (G.R - 1), G.lo0 + (G.lo1 - G.lo0) * c / (G.C - 1)]);
-G.dLa = (G.la1 - G.la0) / (G.R - 1); G.dLo = (G.lo1 - G.lo0) / (G.C - 1);
-let map = null, layer = 'rain', zone = 'both', radarFrames = [], grid = null, frames = [], nowIdx = 0, cur = -1, fcOverlay = null, arrows = null, pinEls = [], playT = null, mapLoadedAt = 0;
+const G = { R: 12, C: 14 };
+function gridAt(la0, la1, lo0, lo1) {
+  Object.assign(G, { la0, la1, lo0, lo1, dLa: (la1 - la0) / (G.R - 1), dLo: (lo1 - lo0) / (G.C - 1), pts: [] });
+  for (let r = 0; r < G.R; r++) for (let c = 0; c < G.C; c++) G.pts.push([la0 + G.dLa * r, lo0 + G.dLo * c]);
+}
+gridAt(43.3, 45.1, 3.5, 5.6);
+let area = 'home'; // « home » : les deux maisons ; sinon l'identifiant du lieu au centre de la carte
+const favZone = () => zone === 'both' || PLACES.some(p => p.id === zone) ? null : placeOf(zone);
+const areaPlaces = () => area === 'home' ? PLACES : [placeOf(area)].filter(Boolean);
+let map = null, layer = 'rain', zone = 'both', radarFrames = [], grid = null, frames = [], nowIdx = 0, cur = -1, fcOverlay = null, arrows = null, pins = {}, grids = {}, playT = null, mapLoadedAt = 0;
 const RAMPS = {
   rain: { stops: [[0.02, [90, 170, 245, .6]], [0.3, [70, 140, 255, .75]], [1, [40, 80, 220, .85]], [2.5, [150, 60, 220, .9]], [5, [235, 60, 160, .95]]], css: 'linear-gradient(90deg,#5aaaf5,#468cff,#2850dc,#963cdc,#eb3ca0)', lo: 'faible', hi: 'forte' },
   temp: { stops: [[-10, [123, 92, 255, .6]], [-2, [74, 163, 255, .6]], [0, [159, 216, 255, .6]], [6, [95, 214, 164, .55]], [13, [255, 224, 102, .55]], [20, [255, 179, 71, .6]], [28, [255, 107, 94, .65]]], css: 'linear-gradient(90deg,#7b5cff,#4aa3ff,#9fd8ff,#5fd6a4,#ffe066,#ffb347,#ff6b5e)', lo: '-10 °C', hi: '28 °C' },
@@ -786,35 +882,54 @@ function initMap() {
   map = L.map('map', { zoomControl: true, attributionControl: true, minZoom: 6, maxZoom: 12 });
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 12, className: 'basemap', attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
   map.attributionControl.setPrefix(false).addAttribution('Radar <a href="https://www.rainviewer.com" target="_blank" rel="noopener">RainViewer</a> · Prévision Open-Meteo');
-  pinEls = PLACES.map(p => { const m = L.marker([p.lat, p.lon], { interactive: false, zIndexOffset: 1000, icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="pin"><b>${p.short}<span></span></b><i></i></div>` }) }).addTo(map); return m; });
-  setZone();
-  loadMapData();
+  const before = area; setZone();
+  if (area === before) loadMapData();
+}
+function renderZones() {
+  const list = [...FAVS, ...(extra && !isFav(extra.id) && zone === extra.id ? [extra] : [])];
+  if (zone !== 'both' && !PLACES.some(p => p.id === zone) && !list.some(p => p.id === zone)) zone = 'both';
+  $('#segZone').innerHTML = [['both', 'Les deux'], ...PLACES.map(p => [p.id, p.id === 'andiol' ? p.name : p.short]), ...list.map(p => [p.id, p.short])].map(([v, l]) => `<button class="${v === zone ? 'on' : ''}" data-v="${v}">${esc(l)}</button>`).join('');
+  const on = $('#segZone .on'); if (on) $('#segZone').scrollLeft = on.offsetLeft - 60;
+}
+function drawPins() {
+  for (const k in pins) map.removeLayer(pins[k]); pins = {};
+  for (const p of areaPlaces()) pins[p.id] = L.marker([p.lat, p.lon], { interactive: false, zIndexOffset: 1000, icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="pin"><b>${esc(p.short)}<span></span></b><i></i></div>` }) }).addTo(map);
 }
 function setZone() {
+  renderNowcast();
   if (!map) return;
+  const f = favZone(), next = f ? f.id : 'home';
+  if (next !== area || !Object.keys(pins).length) {
+    const moved = next !== area; area = next; drawPins();
+    if (f) gridAt(f.lat - .9, f.lat + .9, f.lon - 1.1, f.lon + 1.1); else gridAt(43.3, 45.1, 3.5, 5.6);
+    if (moved) { stopPlay(); grid = null; loadMapData(); }
+  }
+  if (f) { map.setView([f.lat, f.lon], 9); return; }
   if (zone === 'both') map.fitBounds(PLACES.map(p => [p.lat, p.lon]), { padding: [50, 50] });
   else { const p = PLACES.find(x => x.id === zone); map.setView([p.lat, p.lon], 10); }
 }
 async function loadMapData() {
-  mapLoadedAt = Date.now();
+  mapLoadedAt = Date.now(); const mine = area, at = areaPlaces();
   $('#mapTime').innerHTML = 'Chargement…';
   try {
     const r = await getJson('https://api.rainviewer.com/public/weather-maps.json', 2);
+    if (mine !== area) return;
     const lim = Date.now() / 1000 - 3900;
     radarFrames.forEach(f => f.layer && map.removeLayer(f.layer));
     radarFrames = (r.radar && r.radar.past || []).filter(f => f.time >= lim).map(f => ({ type: 'radar', t: f.time * 1000, layer: L.tileLayer(r.host + f.path + '/256/{z}/{x}/{y}/2/1_1.png', { maxNativeZoom: 7, maxZoom: 12, opacity: 0, zIndex: 300 }).addTo(map) }));
   } catch (e) { radarFrames = []; }
-  let g = ls.get('meteo-grid-v1', null);
+  let g = mine === 'home' ? ls.get('meteo-grid-v1', null) : grids[mine] || null;
   if (!g || Date.now() - g.ts > 30 * 60e3) {
     try {
-      const all = G.pts.concat(PLACES.map(p => [p.lat, p.lon]));
+      const all = G.pts.concat(at.map(p => [p.lat, p.lon]));
       const q = new URLSearchParams({ latitude: all.map(x => x[0].toFixed(3)).join(','), longitude: all.map(x => x[1].toFixed(3)).join(','), minutely_15: 'precipitation,temperature_2m,wind_speed_10m,wind_direction_10m', forecast_minutely_15: 13, timezone: 'Europe/Paris', wind_speed_unit: 'kmh' });
       const arr = await getJson('https://api.open-meteo.com/v1/forecast?' + q, 2, 15000);
       const m0 = arr[0].minutely_15;
       g = { ts: Date.now(), t: m0.time.map(x => new Date(x).getTime()), P: arr.map(o => o.minutely_15.precipitation), T: arr.map(o => o.minutely_15.temperature_2m), W: arr.map(o => o.minutely_15.wind_speed_10m), D: arr.map(o => o.minutely_15.wind_direction_10m) };
-      ls.set('meteo-grid-v1', g);
+      if (mine === 'home') ls.set('meteo-grid-v1', g); else grids[mine] = g;
     } catch (e) { }
   }
+  if (mine !== area) return;
   grid = g; buildFrames();
 }
 function buildFrames() {
@@ -828,7 +943,7 @@ function buildFrames() {
   const lbls = [[0, 'first'], [nowIdx, 'now'], [frames.length - 1, 'last']];
   $('#tlLabels').innerHTML = frames.length ? lbls.map(([k, c]) => `<span class="lbl ${c === 'now' ? 'now' : ''}" style="left:${Math.min(92, Math.max(8, pos(k)))}%">${c === 'now' ? 'maintenant' : hmT(frames[k].t)}</span>`).filter((x, j) => !(j === 0 && nowIdx < 2) && !(j === 2 && frames.length - 1 - nowIdx < 2)).join('') : '';
   const R = RAMPS[layer]; $('#mapLegend').innerHTML = `<span>${R.lo}</span><i style="background:${R.css}"></i><span>${R.hi}</span>`;
-  $('#radarNote').textContent = layer === 'rain' ? 'Avant « maintenant » : le radar réel de la dernière heure. Après : la prévision Météo-France AROME par quart d’heure jusqu’à 3 h. Appuyez sur ▶ pour voir la pluie avancer.' : 'Prévision Météo-France AROME par quart d’heure pour les 3 prochaines heures. La valeur à côté de chaque lieu correspond à l’heure choisie.';
+  $('#radarNote').textContent = layer === 'rain' ? 'Avant « maintenant » : le radar réel de la dernière heure. Après : la prévision par quart d’heure jusqu’à 3 h. Appuyez sur ▶ pour voir la pluie avancer.' : 'Prévision par quart d’heure pour les 3 prochaines heures. La valeur à côté de chaque lieu correspond à l’heure choisie.';
   cur = -1; showFrame(nowIdx);
 }
 function cellCanvas(k, kind) {
@@ -856,8 +971,8 @@ function showFrame(i) {
     $('#mapEmpty').hidden = !empty; $('#mapEmpty').textContent = 'Pas de pluie prévue sur la zone à cette heure';
     if (layer === 'wind') arrows = L.layerGroup(G.pts.map((p, j) => L.marker(p, { interactive: false, icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<svg class="arr" viewBox="0 0 24 24" style="transform:rotate(${grid.D[j][f.k] + 180}deg)"><path d="M12 3l5 9h-3.5v9h-3v-9H7z" fill="#17315c"/></svg>` }) }))).addTo(map);
   }
-  PLACES.forEach((p, j) => {
-    const span = pinEls[j].getElement() && pinEls[j].getElement().querySelector('span'); if (!span) return;
+  areaPlaces().forEach((p, j) => {
+    const el = pins[p.id] && pins[p.id].getElement(), span = el && el.querySelector('span'); if (!span) return;
     if (f.type !== 'fc') { span.textContent = ''; return; }
     const k = nb + j, v = layer === 'rain' ? grid.P[k][f.k] : layer === 'temp' ? grid.T[k][f.k] : grid.W[k][f.k];
     span.textContent = v == null ? '' : layer === 'rain' ? (v >= 0.1 ? mm(v) + ' mm' : 'sec') : layer === 'temp' ? f0(v) + '°' : f0(v) + ' km/h';
@@ -883,10 +998,10 @@ seg('#segZone', v => { zone = v; setZone(); });
 
 /* ---------- Pluie par quart d'heure : dernière heure + 3 prochaines heures ---------- */
 const hm = t => +t.slice(11, 13) + ' h ' + t.slice(14, 16);
-function renderNowcast() {
-  $('#nowcast').innerHTML = PLACES.map(p => {
+function renderNowcast() { const p = favZone(); $('#nowcast').innerHTML = (p ? [p] : PLACES).map(nowcastHtml).join(''); }
+function nowcastHtml(p) {
     const d = DATA[p.id], m = d && d.minutely_15;
-    if (!m) return `<div class="panel bars-card"><b>${p.name}</b><p class="note">Prévision par quart d'heure indisponible pour l'instant.</p></div>`;
+    if (!m) return `<div class="panel bars-card"><b>${esc(p.name)}</b><p class="note">Prévision par quart d'heure indisponible pour l'instant.</p></div>`;
     let i0 = m.time.findIndex(t => t >= d.current.time); if (i0 < 0) i0 = m.time.length;
     const P = m.precipitation.map(x => x || 0), S = (m.snowfall || []).map(x => x || 0);
     const wet = k => P[k] >= 0.1, isSnow = k => S[k] > 0.02;
@@ -904,11 +1019,10 @@ function renderNowcast() {
     const max = Math.max(1, ...P);
     const bars = P.map((x, k) => `<i class="${k < i0 ? 'prev' : isSnow(k) ? 'snowb' : ''}" style="height:${Math.max(x > 0 ? 4 : 0, x / max * 100).toFixed(1)}%" title="${hm(m.time[k])} : ${mm(x)} mm"></i>`).join('');
     const nowPos = (i0 / P.length * 100).toFixed(2);
-    return `<div class="panel bars-card"><div class="bars-head"><b>${p.name}</b><span class="note">par quart d'heure</span></div>
+    return `<div class="panel bars-card"><div class="bars-head"><b>${esc(p.name)}</b><span class="note">par quart d'heure</span></div>
       <p style="margin:0 0 10px">${msg}</p>
-      <div class="bars nc" role="img" aria-label="Pluie par quart d'heure à ${p.name}">${bars}<span class="nowline" style="left:${nowPos}%"></span></div>
+      <div class="bars nc" role="img" aria-label="Pluie par quart d'heure à ${esc(p.name)}">${bars}<span class="nowline" style="left:${nowPos}%"></span></div>
       <div class="nc-axis"><span style="left:0">${hm(m.time[0])}</span><span style="left:${nowPos}%">maintenant</span><span style="right:0;left:auto">${hm(end)}</span></div></div>`;
-  }).join('');
 }
 
 /* ---------- Je monte au chalet ---------- */
@@ -1000,7 +1114,7 @@ const OLD = 90 * 60e3, DEAD = 12 * 36e5;
 function renderAll() {
   // Au-delà de 12 h, une alerte calculée sur ces données n'a plus de sens
   ALERTS = {}; PLACES.forEach(p => { if (DATA[p.id] && age(p.id) < DEAD) { try { ALERTS[p.id] = computeAlerts(p, DATA[p.id]); } catch (e) {} } });
-  for (const f of [renderAlerts, renderCards, renderRain, renderNowcast, renderReal, renderYear, renderGarden, applyAmbiance, stamp]) { try { f(); } catch (e) { console.error(e); } }
+  for (const f of [renderAlerts, renderCards, renderFavs, renderRain, renderNowcast, renderReal, renderYear, renderGarden, applyAmbiance, stamp]) { try { f(); } catch (e) { console.error(e); } }
 }
 const agoTxt = ms => ms < 36e5 ? Math.round(ms / 60e3) + ' min' : ms < 48 * 36e5 ? Math.round(ms / 36e5) + ' h' : Math.round(ms / 864e5) + ' jours';
 let failed = [];
@@ -1008,7 +1122,7 @@ function stamp() {
   const have = PLACES.filter(p => DATA[p.id] && TS[p.id]), box = $('#stale');
   if (!have.length) { $('#updated').textContent = failed.length ? 'Connexion impossible' : 'Chargement…'; box.hidden = true; return; }
   const d = new Date(Math.max(...have.map(p => TS[p.id])));
-  $('#updated').textContent = (failed.length === PLACES.length ? 'Hors ligne · ' : 'Mis à jour ') + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + ' · ' + DAYS_L[d.getDay()].toLowerCase() + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()];
+  $('#updated').textContent = (PLACES.every(p => failed.includes(p.id)) ? 'Hors ligne · ' : 'Mis à jour ') + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + ' · ' + DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MON_S[d.getMonth()];
   const old = have.filter(p => age(p.id) > OLD);
   box.hidden = !old.length;
   box.textContent = old.length ? '⚠ Données anciennes : ' + old.map(p => p.name + ', il y a ' + agoTxt(age(p.id))).join(' ; ') + (old.some(p => age(p.id) >= DEAD) ? '. Les alertes ne sont pas affichées.' : '.') : '';
@@ -1022,10 +1136,12 @@ async function load(manual) {
     failed = [];
     // Chaque lieu s'affiche dès qu'il est prêt ; l'échec de l'un ne bloque pas l'autre
     await Promise.all(PLACES.map(async p => {
-      try { DATA[p.id] = await fetchPlace(p); TS[p.id] = Date.now(); ls.set(STORE, { ts: TS, data: DATA }); } catch (e) { failed.push(p.id); }
+      try { DATA[p.id] = await fetchPlace(p); TS[p.id] = Date.now(); saveData(); } catch (e) { failed.push(p.id); }
       renderAll();
     }));
-    if (manual) toast(!failed.length ? 'Météo actualisée' : failed.length < PLACES.length ? PLACES.find(p => p.id === failed[0]).name + ' : pas de réponse, nouvel essai bientôt' : 'Pas de connexion, données gardées en mémoire');
+    await Promise.all(FAVS.map(async p => { if (age(p.id) > 5 * 60e3 || manual) { if (!await loadOne(p)) failed.push(p.id); renderFavs(); } }));
+    if (FAVS.length) saveData();
+    if (manual) toast(!failed.length ? 'Météo actualisée' : failed.length < PLACES.length + FAVS.length ? placeOf(failed[0]).name + ' : pas de réponse, nouvel essai bientôt' : 'Pas de connexion, données gardées en mémoire');
     if (failed.length) retryT = setTimeout(() => { if (!document.hidden) load(); }, Math.min(30e3 * 2 ** retryN++, 5 * 60e3)); else retryN = 0;
   } finally { loading = false; $('#btnRefresh').classList.remove('spin'); }
 }
@@ -1038,7 +1154,7 @@ setInterval(() => { if (document.hidden) return; stamp(); if (oldest() > 14 * 60
 /* ---------- Démarrage ---------- */
 const cached = ls.get(STORE, null);
 if (cached && cached.data) { DATA = cached.data; TS = typeof cached.ts === 'number' ? Object.fromEntries(PLACES.map(p => [p.id, cached.ts])) : cached.ts || {}; renderAll(); }
-try { applyAmbiance(); } catch (e) {}
+try { applyAmbiance(); renderFavs(); renderZones(); } catch (e) {}
 show(location.hash.slice(1) || 'meteo');
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').then(() => subscribePush()).catch(() => {});
 load();

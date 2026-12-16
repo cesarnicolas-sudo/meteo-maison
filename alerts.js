@@ -66,8 +66,8 @@ const BEST = { andiol: 'meteofrance_seamless' };
 
 function apiUrl(p, models) {
   const q = new URLSearchParams({
-    latitude: p.lat, longitude: p.lon, timezone: 'Europe/Paris',
-    past_days: 31, forecast_days: 8, wind_speed_unit: 'kmh',
+    latitude: p.lat, longitude: p.lon, timezone: p.tz || 'Europe/Paris',
+    past_days: p.fav ? 2 : 31, forecast_days: 8, wind_speed_unit: 'kmh',
     minutely_15: 'precipitation,snowfall', past_minutely_15: 4, forecast_minutely_15: 13,
     current: 'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m',
     hourly: 'temperature_2m,precipitation,precipitation_probability,snowfall,weather_code,wind_speed_10m,wind_gusts_10m,cloud_cover,is_day',
@@ -78,7 +78,7 @@ function apiUrl(p, models) {
   return 'https://api.open-meteo.com/v1/forecast?' + q.toString();
 }
 function modelsUrl(p) {
-  const q = new URLSearchParams({ latitude: p.lat, longitude: p.lon, timezone: 'Europe/Paris', forecast_days: 3, hourly: 'temperature_2m,snowfall,cloud_cover,wind_speed_10m,wind_gusts_10m,precipitation,weather_code', wind_speed_unit: 'kmh', models: MODELS.map(m => m.id).join(',') });
+  const q = new URLSearchParams({ latitude: p.lat, longitude: p.lon, timezone: p.tz || 'Europe/Paris', forecast_days: 3, hourly: 'temperature_2m,snowfall,cloud_cover,wind_speed_10m,wind_gusts_10m,precipitation,weather_code', wind_speed_unit: 'kmh', models: MODELS.map(m => m.id).join(',') });
   if (p.elev) q.set('elevation', p.elev);
   return 'https://api.open-meteo.com/v1/forecast?' + q.toString();
 }
@@ -116,7 +116,8 @@ function overlay(d, m) {
 /* Prévision d'un lieu. Seule la demande principale est indispensable : sans les autres, l'appli reste utilisable. */
 async function fetchPlace(p) {
   const soft = u => getJson(u, 2).catch(() => null);
-  const [d, best, models] = await Promise.all([getJson(apiUrl(p)).catch(() => null), BEST[p.id] ? soft(apiUrl(p, BEST[p.id])) : null, soft(modelsUrl(p))]);
+  const top = BEST[p.id] || (p.fr ? 'meteofrance_seamless' : null); // ailleurs en France : Météo-France d'abord
+  const [d, best, models] = await Promise.all([getJson(apiUrl(p)).catch(() => null), top ? soft(apiUrl(p, top)) : null, soft(modelsUrl(p))]);
   if (!d || !d.current || !d.hourly || !d.daily) throw new Error('météo indisponible');
   if (best && best.current && best.hourly) { overlay(d, best); d.source = 'Météo-France'; }
   if (models && models.hourly) d.models = models.hourly;
