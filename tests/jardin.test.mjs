@@ -1,0 +1,14 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import vm from 'node:vm';
+import { compare, parseMonths } from '../supabase/functions/suivi/histoire.js';
+const ctx = vm.createContext({}); vm.runInContext(fs.readFileSync(new URL('../jardin.js', import.meta.url), 'utf8') + ';globalThis.J=JARDIN', ctx); const { plan } = ctx.J;
+const day = k => new Date(Date.UTC(2026, 6, 1 + k)).toISOString().slice(0, 10), today = day(30);
+const D = (rain, et0, tmin = 15) => Array.from({ length: 38 }, (_, k) => ({ day: day(k), rain: rain(k), et0: et0(k), tmin }));
+test('été sec : arroser, avec la quantité', () => { const g = plan(D(() => 0, () => 6), today, []); assert.equal(g.state, 'water'); assert.equal(g.miss, 40); assert.equal(g.liters, 40); assert.equal(g.level, 0); });
+test('arrosé hier : tranquille, puis prochaine date', () => { const g = plan(D(() => 0, () => 6), today, [day(29)]); assert.equal(g.state, 'ok'); assert.equal(g.next, day(33)); });
+test('pluie qui arrive : attendre', () => assert.equal(plan(D(k => k === 32 ? 40 : 0, () => 6), today, []).state, 'wait'));
+test('hiver humide : rien ; sec et gel : attendre', () => { assert.equal(plan(D(k => k % 4 ? 0 : 10, () => .8, 2), today, []).state, 'ok'); assert.equal(plan(D(() => 0, () => 1, -2), today, []).state, 'cold'); });
+test('données manquantes : pas de conseil', () => { assert.equal(plan(D(() => 0, () => null), today, []), null); assert.equal(plan(D(() => 0, () => 1), '2027-01-01', []), null); });
+const rows = []; for (let y = 2000; y <= 2026; y++) for (let m = 1; m <= 12; m++) if (y < 2026 || m <= 12) rows.push({ month: `${y}-${String(m).padStart(2, '0')}`, rain: y === 2026 ? 20 : y === 2025 ? 5 : 10, days: y === 2026 && m === 12 ? 14 : 31 });
+test('comparaison : 12 mois complets, mois en cours à part', () => { const c = compare(rows, '2026-12'); assert.equal(c.months.length, 13); assert.equal(c.months[0].month, '2025-12'); assert.equal(c.months[12].days, 14); assert.equal(c.year.rain, 225); assert.equal(c.year.last, 10 + 55); assert.equal(c.from, '2000'); assert.equal(c.to, '2025'); });
+test('comparaison : mois incomplet = pas de total ; historique court = rien', () => { assert.equal(compare(rows.map(r => r.month === '2026-05' ? { ...r, days: 12 } : r), '2026-12').year.rain, null); assert.equal(compare(rows.filter(r => r.month > '2020'), '2026-12'), null); });
+test('lecture du fichier mensuel', () => { const t = 'NUM_POSTE;NOM;AAAAMM;RR;Q;NBRR\n7315004;X;202611;398.5;1;30\n7315004;X;202612;;1;0\n999;X;202611;1;1;30\n'; assert.deepEqual(parseMonths(t, new Set(['07315004']), '199701'), [{ station_id: '07315004', month: '2026-11', rain: 398.5, days: 30 }]); });

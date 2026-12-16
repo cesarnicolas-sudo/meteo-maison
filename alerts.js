@@ -1,7 +1,7 @@
 /* Logique partagée entre la page et le service worker : lieux, API, alertes. */
 const PLACES = [
-  { id: 'andiol', name: 'Saint-Andiol', short: 'St-Andiol', sub: 'Bouches-du-Rhône · 70 m', lat: 43.8336, lon: 4.9456, elev: null, deco: 'provence' },
-  { id: 'bauzon', name: 'La Croix de Bauzon', short: 'Bauzon', sub: 'Ardèche · station 1 365 m', lat: 44.6294, lon: 4.0907, elev: 1365, deco: 'mountain' }
+  { id: 'andiol', name: 'Saint-Andiol', short: 'St-Andiol', sub: 'Bouches-du-Rhône · 70 m', lat: 43.8336, lon: 4.9456, elev: null, gust: 80, rain: 30, deco: 'provence' },
+  { id: 'bauzon', name: 'La Croix de Bauzon', short: 'Bauzon', sub: 'Ardèche · station 1 365 m', lat: 44.6294, lon: 4.0907, elev: 1365, gust: 90, rain: 80, deco: 'mountain' }
 ];
 
 /* <consensus> */
@@ -15,8 +15,9 @@ const SNOW_MIN_CM = 0.5;
 const RISK = { max: 2, cloud: 60, wind: 15 };
 
 /* Croise les modèles : minimum des 24 prochaines heures et neige à venir.
-   hourly : séries « variable_modele » ; now : « AAAA-MM-JJTHH » ; evening : neige comptée jusqu'à demain minuit (envoi du soir) au lieu de ce soir minuit. */
-function consensus(hourly, now, evening) {
+   hourly : séries « variable_modele » ; now : « AAAA-MM-JJTHH » ; evening : neige comptée jusqu'à demain minuit (envoi du soir) au lieu de ce soir minuit ;
+   lim : seuils du lieu, rafales en km/h et pluie en mm sur 24 h. */
+function consensus(hourly, now, evening, lim = { gust: 80, rain: 30 }) {
   const T = (hourly && hourly.time) || [], i = T.findIndex(x => x.slice(0, 13) === now.slice(0, 13));
   if (i < 0) return null;
   const today = now.slice(0, 10), models = [];
@@ -31,17 +32,23 @@ function consensus(hourly, now, evening) {
     const mean = a => { const v = a.slice(Math.max(i, ki - 5), ki + 1).filter(x => typeof x === 'number'); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
     const sky = min === null ? null : mean(cl), wind = min === null ? null : mean(w);
     const risk = min !== null && min <= RISK.max && sky !== null && sky < RISK.cloud && wind !== null && wind < RISK.wind;
-    if (min !== null || snow !== null) models.push({ id: m.id, name: m.name, min, at, snow, risk });
+    const day = v => { const a = (hourly[v + '_' + m.id] || []).slice(i, i + 24); return a.filter(x => typeof x === 'number').length >= 18 ? a : null; };
+    const g = day('wind_gusts_10m'), pr = day('precipitation'), wc = day('weather_code');
+    const gust = g ? Math.max(...g.map(x => x || 0)) : null, rain = pr ? pr.reduce((x, y) => x + (y || 0), 0) : null, st = wc ? wc.findIndex(x => x >= 95) : -1;
+    if (min !== null || snow !== null) models.push({ id: m.id, name: m.name, min, at, snow, risk, gust, gustAt: g ? T[i + g.indexOf(gust)] : null, rain, storm: wc ? +(st >= 0) : null, stormAt: st >= 0 ? T[i + st] : null });
   }
   if (!models.length) return null;
-  const vote = (key, hit) => {
+  const vote = (key, hit, when = 'at') => {
     const ok = models.filter(m => m[key] !== null), yes = ok.filter(hit).sort((a, b) => a[key] - b[key]);
     if (!yes.length) return null;
     const mid = yes[Math.floor((yes.length - 1) / 2)];
-    return { n: yes.length, total: ok.length, level: ok.length < 2 ? 'prévu' : yes.length * 2 > ok.length ? 'probable' : 'possible', value: mid[key], at: mid.at };
+    return { n: yes.length, total: ok.length, level: ok.length < 2 ? 'prévu' : yes.length * 2 > ok.length ? 'probable' : 'possible', value: mid[key], at: mid[when] };
   };
+  // Vent et grosses pluies : deux modèles au moins, pour éviter les fausses alertes (un an de prévisions relu). Orage : un seul suffit, les modèles le voient mal.
+  const two = v => v && (v.total < 2 || v.n >= 2) ? v : null;
   const frost = vote('min', m => m.min < 0);
-  return { models, today, evening: !!evening, frost, risk: frost ? null : vote('min', m => m.risk), snow: vote('snow', m => m.snow >= SNOW_MIN_CM) };
+  return { models, today, evening: !!evening, frost, risk: frost ? null : vote('min', m => m.risk), snow: vote('snow', m => m.snow >= SNOW_MIN_CM),
+    wind: two(vote('gust', m => m.gust >= lim.gust, 'gustAt')), rain: two(vote('rain', m => m.rain >= lim.rain)), storm: vote('storm', m => m.storm, 'stormAt') };
 }
 const fr1 = n => (Math.round(n * 10) / 10).toString().replace('.', ',');
 const voteText = v => v.total > 1 ? ` (${v.n} modèle${v.n > 1 ? 's' : ''} sur ${v.total})` : '';
@@ -49,6 +56,9 @@ const whenText = (c, at) => `${at.slice(0, 10) === c.today ? 'aujourd’hui' : '
 const frostText = c => `gel ${c.frost.level}, ${fr1(c.frost.value)} °C ${whenText(c, c.frost.at)}${voteText(c.frost)}`;
 const riskText = c => `risque de gel, ${fr1(c.risk.value)} °C prévu ${whenText(c, c.risk.at)}, ciel dégagé et peu de vent`;
 const snowText = c => `neige ${c.snow.level}, environ ${fr1(c.snow.value)} cm ${c.evening ? 'd’ici demain soir' : 'aujourd’hui'}${voteText(c.snow)}`;
+const windText = c => `vent fort, rafales vers ${Math.round(c.wind.value / 5) * 5} km/h ${whenText(c, c.wind.at)}${voteText(c.wind)}`;
+const rainText = c => `grosses pluies, environ ${Math.round(c.rain.value)} mm en 24 h${voteText(c.rain)}`;
+const stormText = c => `risque d’orage ${whenText(c, c.storm.at)}${voteText(c.storm)}`;
 /* </consensus> */
 
 /* Meilleur modèle par lieu, d'après 32 jours comparés aux relevés (déc. 2026) ; sans mention : choix automatique d'Open-Meteo. */
@@ -60,15 +70,15 @@ function apiUrl(p, models) {
     past_days: 31, forecast_days: 8, wind_speed_unit: 'kmh',
     minutely_15: 'precipitation,snowfall', past_minutely_15: 4, forecast_minutely_15: 13,
     current: 'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m',
-    hourly: 'temperature_2m,precipitation,precipitation_probability,snowfall,weather_code,wind_speed_10m,cloud_cover,is_day',
-    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,sunrise,sunset'
+    hourly: 'temperature_2m,precipitation,precipitation_probability,snowfall,weather_code,wind_speed_10m,wind_gusts_10m,cloud_cover,is_day',
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,sunrise,sunset,et0_fao_evapotranspiration'
   });
   if (models) q.set('models', models);
   if (p.elev) q.set('elevation', p.elev);
   return 'https://api.open-meteo.com/v1/forecast?' + q.toString();
 }
 function modelsUrl(p) {
-  const q = new URLSearchParams({ latitude: p.lat, longitude: p.lon, timezone: 'Europe/Paris', forecast_days: 3, hourly: 'temperature_2m,snowfall,cloud_cover,wind_speed_10m', wind_speed_unit: 'kmh', models: MODELS.map(m => m.id).join(',') });
+  const q = new URLSearchParams({ latitude: p.lat, longitude: p.lon, timezone: 'Europe/Paris', forecast_days: 3, hourly: 'temperature_2m,snowfall,cloud_cover,wind_speed_10m,wind_gusts_10m,precipitation,weather_code', wind_speed_unit: 'kmh', models: MODELS.map(m => m.id).join(',') });
   if (p.elev) q.set('elevation', p.elev);
   return 'https://api.open-meteo.com/v1/forecast?' + q.toString();
 }
@@ -124,18 +134,21 @@ function hourIndex(d) {
 
 const fmt1 = n => (Math.round(n * 10) / 10).toLocaleString('fr-FR');
 
-/* Renvoie les alertes actives pour un lieu. type: frost | snow ; level: now | soon | risk | tomorrow */
+/* Renvoie les alertes actives pour un lieu. type: frost | snow | wind | rain | storm ; level: now | soon | risk | tomorrow */
 function computeAlerts(p, d) {
   const out = [];
   const today = d.current.time.slice(0, 10);
   const t = d.current.temperature_2m;
-  let c = d.models ? consensus(d.models, d.current.time, false) : null;
-  if (!c) { const h = d.hourly, m = '_' + MODELS[0].id; c = consensus({ time: h.time, ['temperature_2m' + m]: h.temperature_2m, ['snowfall' + m]: h.snowfall, ['cloud_cover' + m]: h.cloud_cover, ['wind_speed_10m' + m]: h.wind_speed_10m }, d.current.time, false); }
+  let c = d.models ? consensus(d.models, d.current.time, false, p) : null;
+  if (!c) { const h = d.hourly, one = { time: h.time }; for (const v of ['temperature_2m', 'snowfall', 'cloud_cover', 'wind_speed_10m', 'wind_gusts_10m', 'precipitation', 'weather_code']) one[v + '_' + MODELS[0].id] = h[v]; c = consensus(one, d.current.time, false, p); }
   const cap = s => s[0].toUpperCase() + s.slice(1).replace(/ \(\d modèles? sur \d\)$/, ''); // le détail des modèles est dans la fiche du lieu
   if (t < 0) out.push({ type: 'frost', level: 'now', title: 'Gel à ' + p.name, body: 'Environ ' + fmt1(t) + ' °C en ce moment.' });
   else if (c && c.frost) out.push({ type: 'frost', level: 'soon', title: p.short, body: cap(frostText(c)) });
   else if (c && c.risk) out.push({ type: 'frost', level: 'risk', title: p.short, body: cap(riskText(c)) });
   if (c && c.snow) out.push({ type: 'snow', level: 'now', title: p.short, body: cap(snowText(c)) });
+  if (c && c.wind) out.push({ type: 'wind', level: 'soon', title: p.short, body: cap(windText(c)) });
+  if (c && c.rain) out.push({ type: 'rain', level: 'soon', title: p.short, body: cap(rainText(c)) });
+  if (c && c.storm) out.push({ type: 'storm', level: 'soon', title: p.short, body: cap(stormText(c)) });
   const di = d.daily.time.indexOf(today);
   if (di >= 0 && d.daily.snowfall_sum[di + 1] >= SNOW_MIN_CM) out.push({ type: 'snow', level: 'tomorrow', title: 'Neige demain', body: fmt1(d.daily.snowfall_sum[di + 1]) + ' cm prévus' });
   return out;

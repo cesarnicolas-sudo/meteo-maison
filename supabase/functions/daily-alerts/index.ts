@@ -5,8 +5,8 @@ import { consensus, MODELS } from "./consensus.js";
 import { message, phase, summary } from "./envoi.js";
 
 const PLACES = [
-  { id: "andiol", name: "Saint-Andiol", lat: 43.8336, lon: 4.9456, elev: null as number | null },
-  { id: "bauzon", name: "La Croix de Bauzon", lat: 44.6294, lon: 4.0907, elev: 1365 },
+  { id: "andiol", name: "Saint-Andiol", lat: 43.8336, lon: 4.9456, elev: null as number | null, gust: 80, rain: 30 },
+  { id: "bauzon", name: "La Croix de Bauzon", lat: 44.6294, lon: 4.0907, elev: 1365, gust: 90, rain: 80 },
 ];
 
 async function getJson(url: string) {
@@ -21,19 +21,20 @@ async function getJson(url: string) {
   }
   throw err;
 }
+const VARS = ["temperature_2m", "snowfall", "cloud_cover", "wind_speed_10m", "wind_gusts_10m", "precipitation", "weather_code"];
 /* Trois modèles croisés ; si cette demande échoue, prévision automatique seule. null = météo indisponible. */
 async function look(p: typeof PLACES[0], nowHour: string) {
-  const q: Record<string, string> = { latitude: String(p.lat), longitude: String(p.lon), timezone: "Europe/Paris", forecast_days: "3", hourly: "temperature_2m,snowfall,cloud_cover,wind_speed_10m", wind_speed_unit: "kmh" };
+  const q: Record<string, string> = { latitude: String(p.lat), longitude: String(p.lon), timezone: "Europe/Paris", forecast_days: "3", hourly: VARS.join(","), wind_speed_unit: "kmh" };
   if (p.elev) q.elevation = String(p.elev);
   const base = "https://api.open-meteo.com/v1/forecast?";
   const complete = (c: any) => c && c.models.some((m: any) => m.min !== null) && c.models.some((m: any) => m.snow !== null) ? c : null;
   try {
     const d = await getJson(base + new URLSearchParams({ ...q, models: MODELS.map((m: any) => m.id).join(",") }));
-    const c = complete(consensus(d.hourly, nowHour, true)); if (c) return c;
+    const c = complete(consensus(d.hourly, nowHour, true, p)); if (c) return c;
   } catch (e) { console.error(p.id, "modèles", e); }
   try {
     const h = (await getJson(base + new URLSearchParams(q))).hourly, m = MODELS[0].id;
-    return complete(consensus({ time: h.time, ["temperature_2m_" + m]: h.temperature_2m, ["snowfall_" + m]: h.snowfall, ["cloud_cover_" + m]: h.cloud_cover, ["wind_speed_10m_" + m]: h.wind_speed_10m }, nowHour, true));
+    return complete(consensus({ time: h.time, ...Object.fromEntries(VARS.map((v) => [v + "_" + m, h[v]])) }, nowHour, true, p));
   } catch (e) { console.error(p.id, "secours", e); return null; }
 }
 

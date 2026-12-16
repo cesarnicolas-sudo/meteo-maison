@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import vm from 'node:vm';
-import { consensus, MODELS, frostText, riskText, snowText } from '../supabase/functions/daily-alerts/consensus.js';
+import { consensus, MODELS, frostText, rainText, riskText, snowText, stormText, windText } from '../supabase/functions/daily-alerts/consensus.js';
 import { message, phase, summary } from '../supabase/functions/daily-alerts/envoi.js';
 const dir = new URL('..', import.meta.url);
 const read = f => fs.readFileSync(new URL(f, dir), 'utf8');
@@ -25,7 +25,7 @@ test('messages', () => {
   assert.equal(message(P, { andiol: null, bauzon: cold }, {}).title, 'Alerte gel');
   assert.match(message(P, { andiol: null, bauzon: cold }, {}).body, /Saint-Andiol : météo indisponible/);
   assert.equal(message(P, { andiol: ok, bauzon: cold }, { 'bauzon-frost': false }), null);
-  assert.equal(message(P, { andiol: null, bauzon: ok }, { 'andiol-frost': false, 'andiol-snow': false }), null);
+  assert.equal(message(P, { andiol: null, bauzon: ok }, Object.fromEntries(['frost', 'snow', 'wind', 'rain', 'storm'].map(t => ['andiol-' + t, false]))), null);
   assert.equal(summary(P, { andiol: ok, bauzon: ok }), 'aucune alerte');
 });
 test('appli : superposition et pannes partielles', async () => {
@@ -56,4 +56,12 @@ test('neige : le soir, jusqu’au lendemain minuit', () => {
   const h = H([5, 5, 5], [0, 0, 0]); MODELS.forEach(m => h['snowfall_' + m.id] = time.map((_, k) => k === 40 ? 2 : k === 50 ? 9 : 0));
   assert.equal(snowText(consensus(h, '2026-12-15T18', true)), 'neige probable, environ 2 cm d’ici demain soir (3 modèles sur 3)');
   assert.equal(consensus(h, '2026-12-15T18', false).snow, null);
+});
+test('vent et grosses pluies : deux modèles au moins ; orage : un seul', () => {
+  const W = (v, vals, k = 30) => { const h = H([5, 5, 5]); MODELS.forEach((m, n) => { for (const x of ['wind_gusts_10m', 'precipitation', 'weather_code']) h[x + '_' + m.id] = time.map((_, j) => x === v && j === k ? vals[n] : 0); }); return consensus(h, '2026-12-15T18', true, { gust: 80, rain: 30 }); };
+  assert.equal(windText(W('wind_gusts_10m', [84, 92, 50])), 'vent fort, rafales vers 85 km/h demain vers 6 h (2 modèles sur 3)'); assert.equal(W('wind_gusts_10m', [120, 50, 50]).wind, null);
+  assert.equal(rainText(W('precipitation', [31, 45, 2])), 'grosses pluies, environ 31 mm en 24 h (2 modèles sur 3)'); assert.equal(W('precipitation', [90, 2, 2]).rain, null);
+  const o = W('weather_code', [0, 95, 0]); assert.equal(stormText(o), 'risque d’orage demain vers 6 h (1 modèle sur 3)'); assert.equal(W('weather_code', [0, 95, 0], 50).storm, null);
+  assert.equal(message(P, { andiol: o, bauzon: o }, {}).title, 'Risque d’orage'); assert.equal(message(P, { andiol: o, bauzon: W('wind_gusts_10m', [99, 99, 99]) }, {}).title, 'Vent et orage');
+  assert.equal(message(P, { andiol: o, bauzon: o }, { 'andiol-storm': false, 'bauzon-storm': false }), null);
 });

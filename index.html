@@ -60,6 +60,9 @@ header h1 small{display:block;font:400 13px/1.3 Figtree,sans-serif;color:var(--m
 .alert b{font-weight:600}
 .alert.frost{background:#fff;border-color:#8cc8f5;color:#0d4f93}
 .alert.snow{background:#fff;border-color:#b9a8f5;color:#4a33a8}
+.alert.wind{background:#fff;border-color:#8fd3ae;color:#14603a}
+.alert.rain{background:#fff;border-color:#7fb6ec;color:#0f4f94}
+.alert.storm{background:#fff;border-color:#f0c238;color:#6b4a00}
 .alert.now{box-shadow:inset 3px 0 0 var(--warn)}
 
 /* Cartes lieux */
@@ -298,6 +301,22 @@ footer{margin-top:24px;font-size:12px;color:var(--dim);text-align:center}
 .stale{margin:0 0 10px;padding:10px 14px;border-radius:14px;background:#fff3c9;border:1px solid #f0c238;color:#6b4a00;font-size:14px;line-height:1.4}
 .votes{width:100%;border-collapse:collapse;font-size:14px}.votes th{font-weight:500;text-align:right;opacity:.65;font-size:12px;padding:4px 0}.votes th:first-child,.votes td:first-child{text-align:left}.votes td{text-align:right;padding:8px 0;border-top:1px solid var(--line)}.votes .cold{color:var(--ice);font-weight:600}
 
+/* Pluie : panneaux, comparaison, jardin */
+.pp-pane{display:none}.pp-pane.on{display:block}
+.cmp{display:flex;gap:2px;margin-top:8px}
+.cmp button{flex:1;padding:0;display:block}
+.cmp .col{display:flex;align-items:flex-end;justify-content:center;gap:2px;height:150px;position:relative;border-bottom:1px solid var(--line);border-radius:6px 6px 0 0}
+.cmp .col i{width:38%;border-radius:3px 3px 0 0;min-height:1px}
+.cmp .col .y0{background:#c3def5}.cmp .col .y1{background:#1c86e0}
+.cmp .col .av{position:absolute;left:4%;right:4%;height:3px;border-radius:3px;background:var(--warn)}
+.cmp small{display:block;font-size:11px;color:var(--dim);margin-top:4px}
+.cmp button[aria-pressed=true] .col{background:var(--panel2)}.cmp button[aria-pressed=true] small{color:var(--ink);font-weight:600}
+.cmp button:focus-visible{outline:2px solid var(--ice);outline-offset:1px}
+.cmp-say{font-size:14px;margin:10px 0 0;min-height:42px}
+.tank{height:16px;border-radius:99px;background:#f3e3c8;overflow:hidden;margin:8px 0 4px}.tank i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#4db2ff,#1c86e0)}
+.prefs{width:100%;border-collapse:collapse}.prefs th{font-weight:500;font-size:12px;color:var(--mute);padding:8px 0;text-align:center}.prefs td{padding:8px 0;border-top:1px solid var(--line);text-align:center}.prefs td:first-child{text-align:left}
+.prefs .switch{display:inline-flex;padding:0;min-height:44px;border:0;justify-content:center}
+
 /* Chalet */
 .go{display:flex;gap:12px;align-items:center;border-radius:var(--r);padding:16px 18px;background:var(--t);border:1px solid var(--c);color:var(--k)}
 .go small{display:block;font-size:13px}
@@ -349,12 +368,17 @@ footer{margin-top:24px;font-size:12px;color:var(--dim);text-align:center}
 
   <!-- PLUIE -->
   <section class="view" id="v-pluie">
-    <h2 class="sec-title" style="margin-top:4px">Pluie mesurée par Météo-France</h2>
+    <div class="seg" id="segRain" aria-label="Rubrique"><button class="on" data-v="now">Relevés</button><button data-v="year">Sur 12 mois</button><button data-v="garden">Jardin</button></div>
+    <div class="pp-pane on" id="pp-now">
+    <h2 class="sec-title">Pluie mesurée par Météo-France</h2>
     <div id="rainReal"><p class="note">Chargement des relevés…</p></div>
     <h2 class="sec-title">Estimation en direct et prévision</h2>
     <div class="rain-grid" id="rainGrid"></div>
     <div id="rainBars"></div>
     <p class="note" style="margin-top:12px">Cette partie est calculée par les modèles météo, pas par un pluviomètre : elle est utile pour les dernières heures et les jours à venir. Pour les cumuls passés, fiez-vous aux mesures ci-dessus.</p>
+    </div>
+    <div class="pp-pane" id="pp-year"><p class="note">Chargement des relevés…</p></div>
+    <div class="pp-pane" id="pp-garden"><p class="note">Chargement…</p></div>
   </section>
 
   <!-- CHALET -->
@@ -392,12 +416,13 @@ footer{margin-top:24px;font-size:12px;color:var(--dim);text-align:center}
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="alerts.js?v=10"></script>
+<script src="alerts.js?v=11"></script>
 <script src="chalet.js?v=2"></script>
+<script src="jardin.js?v=1"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
-const STORE = 'meteo-cache-v1';
+const STORE = 'meteo-cache-v2';
 let DATA = {};
 let ALERTS = {};
 const ls = {
@@ -461,6 +486,9 @@ function icon(kind, day = true) {
 }
 const arrow = deg => `<svg viewBox="0 0 24 24" class="compass" style="transform:rotate(${deg + 180}deg)" aria-hidden="true"><path d="M12 3l5 15-5-3-5 3z" fill="currentColor"/></svg>`;
 const ICO = {
+  wind: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7a2 2 0 1 1-2 2"/></svg>',
+  rain: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11z"/></svg>',
+  storm: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2L5 14h6l-1 8 9-13h-6z"/></svg>',
   snow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M4.9 6l14.2 12M4.9 18L19.1 6M9 4l3 2 3-2M9 20l3-2 3 2"/></svg>',
   frost: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/><path d="M12 16v-4"/></svg>',
   chev: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>',
@@ -612,7 +640,7 @@ let REAL = ls.get('meteo-reel-v1', null), realAt = 0;
 async function loadReal() {
   if (Date.now() - realAt < 30 * 60e3) return;
   try { const j = await getJson('https://utjhrzqkacwpugyclhyx.supabase.co/functions/v1/suivi', 2); if (!j.places) throw 0; REAL = j; realAt = Date.now(); ls.set('meteo-reel-v1', REAL); } catch (e) {}
-  renderReal();
+  renderReal(); renderYear(); renderGarden();
 }
 function renderReal() {
   const P = REAL && REAL.places;
@@ -622,6 +650,55 @@ function renderReal() {
   const row = (l, k) => `<div class="l">${l}</div>${PLACES.map(p => `<div class="vc">${v(g(p.id) ? g(p.id)[k] : null)}</div>`).join('')}`;
   $('#rainReal').innerHTML = `<div class="rain-grid"><div class="h"></div>${PLACES.map(p => `<div class="h hh">${p.short}</div>`).join('')}${row('Dernier jour relevé', 'last')}${row('7 derniers jours relevés', 'd7')}${row('Depuis le 1er ' + MONTHS[new Date().getMonth()], 'month')}</div>
     <p class="note" style="margin-top:10px">${PLACES.filter(p => g(p.id)).map(p => { const r = g(p.id), miss = r.d7n < 7; return `${p.short} : station de ${stName(r.station.name)} (${f0(r.station.alt)} m), relevés jusqu’au ${day(r.day)}${miss ? `, ${r.d7n} jours sur 7 disponibles` : ''}`; }).join('<br>')}<br> Les relevés arrivent avec un à deux jours de décalage.</p>`;
+}
+/* ---------- Pluie sur 12 mois : moyenne et année d'avant ---------- */
+const CMP = {};
+function renderYear() {
+  const P = REAL && REAL.places, list = PLACES.filter(p => P && P[p.id] && P[p.id].history);
+  if (!list.length) { $('#pp-year').innerHTML = '<p class="panel" style="margin-top:14px">Historique indisponible pour l’instant.</p>'; return; }
+  const name = m => MONTHS[+m.slice(5) - 1], gap = (a, b) => b > 0 ? Math.round((a / b - 1) * 100) : null;
+  const vs = g => g === null ? '' : Math.abs(g) <= 5 ? 'comme d’habitude' : g >= 100 ? f1(1 + g / 100) + ' fois la moyenne' : (g > 0 ? '+' : '−') + Math.abs(g) + ' % par rapport à la moyenne';
+  $('#pp-year').innerHTML = list.map(p => {
+    const h = P[p.id].history, st = P[p.id].rain.station, ms = h.months, max = Math.max(...ms.flatMap(m => [m.rain || 0, m.avg, m.last || 0])) || 1;
+    const pct = x => (x / max * 100).toFixed(1) + '%', sel = CMP[p.id] ?? 11, m = ms[sel] || ms[11], cur = sel === 12;
+    const say = m.rain === null ? `<b>${name(m.month)[0].toUpperCase() + name(m.month).slice(1)}</b> : relevés incomplets.` : `<b>${name(m.month)[0].toUpperCase() + name(m.month).slice(1)} ${m.month.slice(0, 4)}${cur ? ' (en cours)' : ''}</b> : ${mm(m.rain)} mm${cur ? ` relevés sur ${m.days} jours. Un mois de ${name(m.month)} complet reçoit ${mm(m.avg)} mm en moyenne.` : `, ${vs(gap(m.rain, m.avg))}.<br>Moyenne : ${mm(m.avg)} mm${m.last === null ? '' : ` · un an plus tôt : ${mm(m.last)} mm`}`}`;
+    return `<h2 class="sec-title">${p.name}</h2><div class="panel">
+      <small class="note">12 derniers mois complets</small>
+      <div style="font:500 27px/1.2 Fredoka,sans-serif">${h.year.rain === null ? '—' : mm(h.year.rain) + ' <span class="note">mm</span>'}</div>
+      <div class="note">${h.year.rain === null ? 'Il manque des relevés.' : `${vs(gap(h.year.rain, h.year.avg))} (${mm(h.year.avg)} mm)${h.year.last === null ? '' : ` · un an plus tôt : ${mm(h.year.last)} mm`}`}</div>
+      <div class="cmp">${ms.map((x, k) => `<button type="button" data-cmp="${p.id}" data-k="${k}" aria-pressed="${k === sel}" aria-label="${name(x.month)} ${x.month.slice(0, 4)}"><span class="col"><i class="y0" style="height:${pct(x.last || 0)}"></i><i class="y1" style="height:${pct(x.rain || 0)}"></i><span class="av" style="bottom:calc(${pct(x.avg)} - 1px)"></span></span><small>${name(x.month)[0].toUpperCase()}</small></button>`).join('')}</div>
+      <p class="cmp-say">${say}</p>
+      <div class="legend"><span style="--c:#1c86e0">Ce mois-là</span><span style="--c:#c3def5">Un an plus tôt</span><span style="--c:#d63c30">Moyenne</span></div>
+      <p class="note" style="margin:10px 0 0">Station : ${stName(st.name)} (${f0(st.alt)} m), moyenne ${h.from}-${h.to}.</p></div>`;
+  }).join('') + '<p class="note" style="margin-top:12px">Touchez un mois pour voir ses chiffres. Relevés Météo-France.</p>';
+}
+$('#pp-year').addEventListener('click', e => { const b = e.target.closest('[data-cmp]'); if (!b) return; CMP[b.dataset.cmp] = +b.dataset.k; renderYear(); const n = $(`#pp-year [data-cmp="${b.dataset.cmp}"][data-k="${b.dataset.k}"]`); n && n.focus({ preventScroll: true }); });
+
+/* ---------- Jardin : faut-il arroser à Saint-Andiol ? ---------- */
+function gardenDays(d) {
+  const real = new Map((REAL && REAL.places && REAL.places.andiol && REAL.places.andiol.daily) || []), D = d.daily;
+  return D.time.map((day, k) => ({ day, rain: real.has(day) ? real.get(day) : D.precipitation_sum[k], et0: (D.et0_fao_evapotranspiration || [])[k], tmin: D.temperature_2m_min[k] }));
+}
+function renderGarden() {
+  const d = DATA.andiol, today = d && d.current.time.slice(0, 10), wet = ls.get('meteo-arrosage', []), box = $('#pp-garden');
+  const g = d && age('andiol') < DEAD ? JARDIN.plan(gardenDays(d), today, wet) : null;
+  if (!g) { box.innerHTML = '<p class="panel" style="margin-top:14px">Bilan du jardin indisponible pour l’instant.</p>'; return; }
+  const dl = s => { const x = pd(s); return DAYS_L[x.getDay()].toLowerCase() + ' ' + x.getDate() + ' ' + MONTHS[x.getMonth()]; };
+  const next = g.next ? `Prochain arrosage à prévoir vers ${dl(g.next)}.` : `Rien à prévoir d’ici ${dl(g.last)}.`;
+  const T = { ok: ['l0', 'Pas besoin d’arroser', next], done: ['l0', 'Arrosé aujourd’hui', next], wait: ['l1', 'Attendez, la pluie arrive', `${mm(g.rain3)} mm prévus dans les 3 prochains jours.`],
+    cold: ['l1', 'Le sol est sec, mais il va geler', 'Attendez un moment plus doux, en milieu de journée.'], water: ['l2', 'Il faut arroser', `Environ ${g.liters} litres par m², le soir ou tôt le matin.`] }[g.state];
+  box.innerHTML = `<h2 class="sec-title">Faut-il arroser ?</h2>
+    <div class="go ${T[0]}"><div><small>Saint-Andiol, potager</small><b>${T[1]}</b><small>${T[2]}</small></div></div>
+    <div class="panel" style="margin-top:12px"><div class="bars-head" style="margin:0"><b>Réserve d’eau du sol</b><span class="num">${g.level} %</span></div><div class="tank" role="img" aria-label="Réserve d'eau estimée à ${g.level} %"><i style="width:${g.level}%"></i></div><span class="note">Estimation calculée, pas une mesure.</span></div>
+    <div class="stats" style="margin-top:10px">
+      <div class="stat"><small>Pluie, 30 jours</small><b class="num">${mm(g.rain30)} <em>mm</em></b></div>
+      <div class="stat"><small>Évaporation, 30 jours</small><b class="num">${mm(g.et30)} <em>mm</em></b></div>
+      <div class="stat"><small>Pluie à venir, 3 jours</small><b class="num">${mm(g.rain3)} <em>mm</em></b></div>
+      <div class="stat"><small>Eau à apporter</small><b class="num">${g.state === 'water' || g.state === 'cold' ? g.liters : 0} <em>l/m²</em></b></div>
+    </div>
+    <div class="row-btns"><button class="chip ${g.state === 'water' ? 'primary' : ''}" id="btnWater" type="button">${wet.includes(today) ? 'Annuler l’arrosage d’aujourd’hui' : 'J’ai arrosé aujourd’hui'}</button></div>
+    <p class="note" style="margin-top:10px">Le calcul additionne la pluie relevée à Eyragues et les prévisions, puis retire l’évaporation due au soleil, à la chaleur et au vent. Il vaut pour un potager en terre ordinaire : des semis ou des pots ont besoin d’eau plus souvent, un sol paillé moins. « J’ai arrosé » est retenu sur ce téléphone seulement.</p>`;
+  $('#btnWater').addEventListener('click', () => { const w = new Set(ls.get('meteo-arrosage', [])); w.has(today) ? w.delete(today) : w.add(today); ls.set('meteo-arrosage', [...w].sort().slice(-40)); renderGarden(); });
 }
 function openSheet() { $('#sheet').classList.add('open'); $('#pane').scrollTop = 0; document.body.style.overflow = 'hidden'; setTimeout(() => { const b = $('#pane [data-close]'); b && b.focus(); }, 50); }
 function closeSheet() { $('#sheet').classList.remove('open'); document.body.style.overflow = ''; }
@@ -667,16 +744,17 @@ async function openSettings() {
   else if (perm === 'unsupported' && ios && !standalone) status = '<span style="color:var(--sun)">●</span><span>Sur iPhone, installez d’abord l’appli : bouton Partager › « Sur l’écran d’accueil », puis ouvrez-la depuis l’icône.</span>';
   else if (perm === 'unsupported') status = '<span style="color:var(--warn)">●</span><span>Ce navigateur ne gère pas les notifications.</span>';
   else status = '<span style="color:var(--sun)">●</span><span>Notifications pas encore autorisées.</span>';
-  const sw = (pid, type, lbl) => `<label class="switch"><span>${lbl}</span><input type="checkbox" data-pref="${pid}-${type}" ${prefs[pid + '-' + type] === false ? '' : 'checked'}></label>`;
+  const sw = (p, type, lbl) => `<td><label class="switch"><input type="checkbox" aria-label="${lbl} à ${p.name}" data-pref="${p.id}-${type}" ${prefs[p.id + '-' + type] === false ? '' : 'checked'}></label></td>`;
+  const kinds = [['frost', 'Gel'], ['snow', 'Neige'], ['wind', 'Vent fort'], ['rain', 'Grosses pluies'], ['storm', 'Orages']];
   const active = PLACES.flatMap(p => (ALERTS[p.id] || []).map(a => `<li>${a.level === 'tomorrow' ? p.short + ' · ' : ''}${a.title} — ${a.body}</li>`)).join('');
-  $('#pane').innerHTML = `<div class="grab"></div><div class="sheet-head"><h3 id="sheetTitle">Alertes<small>Une notification le soir si du gel ou de la neige arrive</small></h3><button class="icon-btn" data-close aria-label="Fermer">${ICO.close}</button></div>
+  $('#pane').innerHTML = `<div class="grab"></div><div class="sheet-head"><h3 id="sheetTitle">Alertes<small>Au plus une notification par jour, le soir</small></h3><button class="icon-btn" data-close aria-label="Fermer">${ICO.close}</button></div>
     <div class="status">${status}</div>
     <div class="row-btns">${perm === 'default' || (perm === 'granted' && !sub) ? '<button class="chip primary" id="btnPerm">Activer les notifications</button>' : ''}${perm === 'granted' ? '<button class="chip" id="btnTest">Envoyer une notification test</button>' : ''}</div>
     ${checkHtml()}
-    <h4 class="sec-title">En ce moment</h4>${active ? `<ul class="panel" style="margin:0;padding-left:34px">${active}</ul>` : '<p class="panel" style="margin:0">Aucune alerte gel ou neige pour le moment.</p>'}
+    <h4 class="sec-title">En ce moment</h4>${active ? `<ul class="panel" style="margin:0;padding-left:34px">${active}</ul>` : '<p class="panel" style="margin:0">Aucune alerte pour le moment.</p>'}
     <h4 class="sec-title">Me prévenir pour</h4><div class="panel" style="padding:4px 16px">
-      ${sw('andiol', 'frost', 'Gel à Saint-Andiol')}${sw('bauzon', 'frost', 'Gel à La Croix de Bauzon')}${sw('andiol', 'snow', 'Neige à Saint-Andiol')}${sw('bauzon', 'snow', 'Neige à La Croix de Bauzon')}</div>
-    <details class="help"><summary>Quand les alertes arrivent-elles ?</summary><p>Chaque soir à 18 h 30, le serveur regarde la nuit et la journée du lendemain pour les deux lieux. Il compare trois modèles météo : « probable » veut dire que la majorité annonce du gel (ou au moins 0,5 cm de neige), « possible » qu'une minorité le prévoit. « Risque de gel » veut dire qu'aucun modèle n'annonce moins de 0 °C, mais que la nuit s'y prête : 2 °C ou moins, ciel dégagé et peu de vent. Vous recevez au plus une notification par jour, même appli fermée et téléphone verrouillé. Les jours sans gel ni neige, rien n'est envoyé. Si la météo ne répond pas, le serveur réessaie toutes les 10 minutes jusqu'à 20 h, puis vous prévient qu'il n'a pas pu vérifier. Dans l'appli, le bandeau d'alertes reste à jour en permanence.</p></details>`;
+      <table class="prefs"><thead><tr><th></th>${PLACES.map(p => `<th>${p.short}</th>`).join('')}</tr></thead><tbody>${kinds.map(([t, l]) => `<tr><td>${l}</td>${PLACES.map(p => sw(p, t, l)).join('')}</tr>`).join('')}</tbody></table></div>
+    <details class="help"><summary>Quand les alertes arrivent-elles ?</summary><p>Chaque soir à 18 h 30, le serveur regarde la nuit et la journée du lendemain pour les deux lieux. Il compare trois modèles météo : « probable » veut dire que la majorité annonce du gel (ou au moins 0,5 cm de neige), « possible » qu'une minorité le prévoit. « Risque de gel » veut dire qu'aucun modèle n'annonce moins de 0 °C, mais que la nuit s'y prête : 2 °C ou moins, ciel dégagé et peu de vent. Vent fort : rafales de 80 km/h ou plus à Saint-Andiol, 90 à Bauzon. Grosses pluies : 30 mm ou plus en 24 h à Saint-Andiol, 80 à Bauzon. Pour ces deux alertes, il faut l'accord de deux modèles. Les orages sont mal vus par les modèles : un seul suffit, et certains peuvent passer inaperçus. Ces alertes ne remplacent pas la vigilance de Météo-France. Vous recevez au plus une notification par jour, même appli fermée et téléphone verrouillé. Les jours sans rien à signaler, rien n'est envoyé. Si la météo ne répond pas, le serveur réessaie toutes les 10 minutes jusqu'à 20 h, puis vous prévient qu'il n'a pas pu vérifier. Dans l'appli, le bandeau d'alertes reste à jour en permanence.</p></details>`;
   $('#pane').querySelectorAll('[data-pref]').forEach(i => i.addEventListener('change', async () => { const pr = await prefsGet(); pr[i.dataset.pref] = i.checked; await prefsSet(pr); subscribePush(); }));
   const bp = $('#btnPerm'); bp && bp.addEventListener('click', async () => { try { await Notification.requestPermission(); } catch (e) {} const ok = await subscribePush(); toast(ok ? 'Alertes du soir activées' : 'Inscription impossible pour l\u2019instant'); openSettings(); });
   const bt = $('#btnTest'); bt && bt.addEventListener('click', async () => { try { const r = await navigator.serviceWorker.ready; await r.showNotification('Météo Maison', { body: 'Les notifications fonctionnent ✓', icon: 'icons/icon-192.png' }); } catch (e) { toast('Impossible d’envoyer la notification.'); } });
@@ -800,6 +878,7 @@ $('#play').addEventListener('click', () => {
 $('#tlRange').addEventListener('input', e => { stopPlay(); showFrame(+e.target.value); });
 function seg(sel, cb) { $(sel).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $(sel).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); cb(b.dataset.v); }); }
 seg('#segLayer', v => { layer = v; if (map) buildFrames(); });
+seg('#segRain', v => ['now', 'year', 'garden'].forEach(x => $('#pp-' + x).classList.toggle('on', x === v)));
 seg('#segZone', v => { zone = v; setZone(); });
 
 /* ---------- Pluie par quart d'heure : dernière heure + 3 prochaines heures ---------- */
@@ -921,7 +1000,7 @@ const OLD = 90 * 60e3, DEAD = 12 * 36e5;
 function renderAll() {
   // Au-delà de 12 h, une alerte calculée sur ces données n'a plus de sens
   ALERTS = {}; PLACES.forEach(p => { if (DATA[p.id] && age(p.id) < DEAD) { try { ALERTS[p.id] = computeAlerts(p, DATA[p.id]); } catch (e) {} } });
-  for (const f of [renderAlerts, renderCards, renderRain, renderNowcast, renderReal, applyAmbiance, stamp]) { try { f(); } catch (e) { console.error(e); } }
+  for (const f of [renderAlerts, renderCards, renderRain, renderNowcast, renderReal, renderYear, renderGarden, applyAmbiance, stamp]) { try { f(); } catch (e) { console.error(e); } }
 }
 const agoTxt = ms => ms < 36e5 ? Math.round(ms / 60e3) + ' min' : ms < 48 * 36e5 ? Math.round(ms / 36e5) + ' h' : Math.round(ms / 864e5) + ' jours';
 let failed = [];

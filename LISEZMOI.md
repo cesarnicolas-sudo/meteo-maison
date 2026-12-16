@@ -22,7 +22,7 @@ Adresse : `https://<votre-compte>.github.io/meteo-maison/`.
 Dans l'appli installée : cloche en haut à droite › **Activer les notifications** › Autoriser.
 Vous pouvez choisir lieu par lieu (gel, neige) et envoyer une notification test.
 
-Chaque soir à 18 h 30, le serveur (Supabase) croise trois modèles météo et envoie au plus une notification, seulement s'il y a du gel prévu, une nuit propice au gel (2 °C ou moins, ciel dégagé, peu de vent) ou au moins 0,5 cm de neige d'ici le lendemain soir. Si la météo ne répond pas, il réessaie toutes les 10 minutes jusqu'à 20 h, puis prévient qu'il n'a pas pu vérifier.
+Chaque soir à 18 h 30, le serveur (Supabase) croise trois modèles météo et envoie au plus une notification, seulement s'il y a du gel prévu, une nuit propice au gel (2 °C ou moins, ciel dégagé, peu de vent) ou au moins 0,5 cm de neige d'ici le lendemain soir, des rafales de 80 km/h (90 à Bauzon), 30 mm de pluie en 24 h (80 à Bauzon) ou un orage. Si la météo ne répond pas, il réessaie toutes les 10 minutes jusqu'à 20 h, puis prévient qu'il n'a pas pu vérifier.
 
 ## 4. Webcam
 L'onglet Webcam affiche le flux en direct de la station (lecteur IPCamLive du site croixdebauzon.com). S'il reste noir, la caméra est en maintenance.
@@ -31,6 +31,7 @@ L'onglet Webcam affiche le flux en direct de la station (lecteur IPCamLive du si
 - `index.html` : l'appli
 - `alerts.js` : lieux, données et règles d'alerte (coordonnées modifiables ici)
 - `chalet.js` : calculs de la fiche « Je monte au chalet »
+- `jardin.js` : calculs de « Faut-il arroser ? »
 - `sw.js` : fonctionnement hors ligne et notifications
 - `manifest.webmanifest` + `icons/` : installation et icône
 
