@@ -451,6 +451,17 @@ footer{margin-top:24px;font-size:12px;color:var(--dim);text-align:center}
 <script src="lieux.js?v=3"></script>
 <script src="vigilance.js?v=1"></script>
 <script>
+/* Un fichier n'est pas arrivé (erreur passagère de l'hébergeur) : on recharge, trois fois au plus, puis on propose de réessayer. */
+(() => {
+  const ok = typeof BUILTIN !== 'undefined' && typeof CHALET !== 'undefined' && typeof JARDIN !== 'undefined' && typeof LIEUX !== 'undefined' && typeof VIGI !== 'undefined';
+  let n = 0; try { n = +sessionStorage.getItem('essais') || 0; sessionStorage.setItem('essais', ok ? 0 : n + 1); } catch (e) { n = 3; }
+  if (ok) return;
+  if (n < 3) { setTimeout(() => location.reload(), 1200 * (n + 1)); return; }
+  document.getElementById('updated').textContent = 'Chargement incomplet';
+  document.getElementById('cards').innerHTML = '<div class="panel"><p style="margin-top:0">L’appli n’a pas pu se charger entièrement. Vérifiez la connexion, puis réessayez.</p><button class="chip primary" type="button" onclick="location.reload()">Réessayer</button></div>';
+})();
+</script>
+<script>
 {
 const $ = s => document.querySelector(s);
 const STORE = 'meteo-cache-v2';

@@ -1,7 +1,7 @@
 /* Service worker : appli installable, fonctionnement hors ligne, contrôle des alertes en arrière-plan (Android/Chrome). */
 importScripts('alerts.js?v=14');
 
-const VERSION = 'meteo-v23';
+const VERSION = 'meteo-v24';
 const SHELL = ['./', 'index.html', 'alerts.js?v=14', 'chalet.js?v=2', 'jardin.js?v=1', 'lieux.js?v=3', 'vigilance.js?v=1', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -26,13 +26,14 @@ self.addEventListener('fetch', e => {
     }));
     return;
   }
-  // Fichiers de l'appli : réseau d'abord (mises à jour immédiates), cache si hors ligne
+  // Fichiers de l'appli : réseau d'abord (mises à jour immédiates), cache si hors ligne ou si l'hébergeur répond par une erreur
   if (url.origin === self.location.origin) {
     e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
       const copy = r.clone();
       caches.open(VERSION).then(c => c.put(e.request, copy));
       return r;
-    }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));
+    }).catch(() => caches.match(e.request).then(r => r || caches.match(e.request, { ignoreSearch: true })).then(r => r || (e.request.mode === 'navigate' ? caches.match('index.html') : Response.error()))));
   }
 });
 
