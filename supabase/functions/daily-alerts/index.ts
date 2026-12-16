@@ -1,8 +1,8 @@
-// Vérifie la météo chaque matin (essais toutes les 10 min de 7 h 30 à 9 h, heure de Paris) et envoie au plus une notification par jour.
+// Vérifie la météo chaque soir (essais toutes les 10 min de 18 h 30 à 20 h, heure de Paris) et envoie au plus une notification par jour.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 import { consensus, MODELS } from "./consensus.js";
-import { message, phase, summary } from "./matin.js";
+import { message, phase, summary } from "./envoi.js";
 
 const PLACES = [
   { id: "andiol", name: "Saint-Andiol", lat: 43.8336, lon: 4.9456, elev: null as number | null },
@@ -23,7 +23,7 @@ async function getJson(url: string) {
 }
 /* Trois modèles croisés ; si cette demande échoue, prévision automatique seule. null = météo indisponible. */
 async function look(p: typeof PLACES[0], nowHour: string) {
-  const q: Record<string, string> = { latitude: String(p.lat), longitude: String(p.lon), timezone: "Europe/Paris", forecast_days: "3", hourly: "temperature_2m,snowfall" };
+  const q: Record<string, string> = { latitude: String(p.lat), longitude: String(p.lon), timezone: "Europe/Paris", forecast_days: "3", hourly: "temperature_2m,snowfall,cloud_cover,wind_speed_10m", wind_speed_unit: "kmh" };
   if (p.elev) q.elevation = String(p.elev);
   const base = "https://api.open-meteo.com/v1/forecast?";
   const complete = (c: any) => c && c.models.some((m: any) => m.min !== null) && c.models.some((m: any) => m.snow !== null) ? c : null;
@@ -33,7 +33,7 @@ async function look(p: typeof PLACES[0], nowHour: string) {
   } catch (e) { console.error(p.id, "modèles", e); }
   try {
     const h = (await getJson(base + new URLSearchParams(q))).hourly, m = MODELS[0].id;
-    return complete(consensus({ time: h.time, ["temperature_2m_" + m]: h.temperature_2m, ["snowfall_" + m]: h.snowfall }, nowHour, true));
+    return complete(consensus({ time: h.time, ["temperature_2m_" + m]: h.temperature_2m, ["snowfall_" + m]: h.snowfall, ["cloud_cover_" + m]: h.cloud_cover, ["wind_speed_10m_" + m]: h.wind_speed_10m }, nowHour, true));
   } catch (e) { console.error(p.id, "secours", e); return null; }
 }
 

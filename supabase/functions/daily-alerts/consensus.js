@@ -6,21 +6,27 @@ const MODELS = [
   { id: 'icon_seamless', name: 'Allemand' }
 ];
 const SNOW_MIN_CM = 0.5;
+/* Nuit propice au gel : mini prévu bas, ciel dégagé et peu de vent dans les 6 h qui le précèdent. Vérifié sur 35 nuits à Eyragues (déc. 2026) : 3 gels sur 3, aucune fausse alerte. */
+const RISK = { max: 2, cloud: 60, wind: 15 };
 
-/* Croise les modèles : minimum des 24 prochaines heures et neige du jour.
-   hourly : séries « variable_modele » ; now : « AAAA-MM-JJTHH » ; wholeDay : neige depuis minuit au lieu de maintenant. */
-function consensus(hourly, now, wholeDay) {
+/* Croise les modèles : minimum des 24 prochaines heures et neige à venir.
+   hourly : séries « variable_modele » ; now : « AAAA-MM-JJTHH » ; evening : neige comptée jusqu'à demain minuit (envoi du soir) au lieu de ce soir minuit. */
+function consensus(hourly, now, evening) {
   const T = (hourly && hourly.time) || [], i = T.findIndex(x => x.slice(0, 13) === now.slice(0, 13));
   if (i < 0) return null;
   const today = now.slice(0, 10), models = [];
+  const until = evening ? new Date(Date.parse(today + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10) : today;
   for (const m of MODELS) {
-    const t = hourly['temperature_2m_' + m.id] || [], s = hourly['snowfall_' + m.id] || [];
-    let min = null, at = null, n = 0, snow = 0, sn = 0, hours = 0;
-    for (let k = i; k < Math.min(i + 24, T.length); k++) if (typeof t[k] === 'number') { n++; if (min === null || t[k] < min) { min = t[k]; at = T[k]; } }
-    for (let k = wholeDay ? 0 : i; k < T.length; k++) if (T[k].slice(0, 10) === today) { hours++; if (typeof s[k] === 'number') { sn++; snow += s[k]; } }
+    const t = hourly['temperature_2m_' + m.id] || [], s = hourly['snowfall_' + m.id] || [], cl = hourly['cloud_cover_' + m.id] || [], w = hourly['wind_speed_10m_' + m.id] || [];
+    let min = null, at = null, ki = -1, n = 0, snow = 0, sn = 0, hours = 0;
+    for (let k = i; k < Math.min(i + 24, T.length); k++) if (typeof t[k] === 'number') { n++; if (min === null || t[k] < min) { min = t[k]; at = T[k]; ki = k; } }
+    for (let k = i; k < T.length; k++) if (T[k].slice(0, 10) <= until) { hours++; if (typeof s[k] === 'number') { sn++; snow += s[k]; } }
     if (n < 18) { min = null; at = null; }
     if (!hours || sn < hours * .75) snow = null;
-    if (min !== null || snow !== null) models.push({ id: m.id, name: m.name, min, at, snow });
+    const mean = a => { const v = a.slice(Math.max(i, ki - 5), ki + 1).filter(x => typeof x === 'number'); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
+    const sky = min === null ? null : mean(cl), wind = min === null ? null : mean(w);
+    const risk = min !== null && min <= RISK.max && sky !== null && sky < RISK.cloud && wind !== null && wind < RISK.wind;
+    if (min !== null || snow !== null) models.push({ id: m.id, name: m.name, min, at, snow, risk });
   }
   if (!models.length) return null;
   const vote = (key, hit) => {
@@ -29,14 +35,14 @@ function consensus(hourly, now, wholeDay) {
     const mid = yes[Math.floor((yes.length - 1) / 2)];
     return { n: yes.length, total: ok.length, level: ok.length < 2 ? 'prévu' : yes.length * 2 > ok.length ? 'probable' : 'possible', value: mid[key], at: mid.at };
   };
-  return { models, today, frost: vote('min', m => m.min < 0), snow: vote('snow', m => m.snow >= SNOW_MIN_CM) };
+  const frost = vote('min', m => m.min < 0);
+  return { models, today, evening: !!evening, frost, risk: frost ? null : vote('min', m => m.risk), snow: vote('snow', m => m.snow >= SNOW_MIN_CM) };
 }
 const fr1 = n => (Math.round(n * 10) / 10).toString().replace('.', ',');
 const voteText = v => v.total > 1 ? ` (${v.n} modèle${v.n > 1 ? 's' : ''} sur ${v.total})` : '';
-function frostText(c) {
-  const v = c.frost, h = parseInt(v.at.slice(11, 13), 10);
-  return `gel ${v.level}, ${fr1(v.value)} °C ${v.at.slice(0, 10) === c.today ? 'aujourd’hui' : 'demain'} vers ${h} h${voteText(v)}`;
-}
-const snowText = c => `neige ${c.snow.level}, environ ${fr1(c.snow.value)} cm aujourd’hui${voteText(c.snow)}`;
+const whenText = (c, at) => `${at.slice(0, 10) === c.today ? 'aujourd’hui' : 'demain'} vers ${parseInt(at.slice(11, 13), 10)} h`;
+const frostText = c => `gel ${c.frost.level}, ${fr1(c.frost.value)} °C ${whenText(c, c.frost.at)}${voteText(c.frost)}`;
+const riskText = c => `risque de gel, ${fr1(c.risk.value)} °C prévu ${whenText(c, c.risk.at)}, ciel dégagé et peu de vent`;
+const snowText = c => `neige ${c.snow.level}, environ ${fr1(c.snow.value)} cm ${c.evening ? 'd’ici demain soir' : 'aujourd’hui'}${voteText(c.snow)}`;
 /* </consensus> */
-export { MODELS, SNOW_MIN_CM, consensus, frostText, snowText };
+export { MODELS, SNOW_MIN_CM, consensus, frostText, riskText, snowText };

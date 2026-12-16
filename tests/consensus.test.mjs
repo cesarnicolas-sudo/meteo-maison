@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import vm from 'node:vm';
-import { consensus, MODELS, frostText } from '../supabase/functions/daily-alerts/consensus.js';
-import { message, phase, summary } from '../supabase/functions/daily-alerts/matin.js';
+import { consensus, MODELS, frostText, riskText, snowText } from '../supabase/functions/daily-alerts/consensus.js';
+import { message, phase, summary } from '../supabase/functions/daily-alerts/envoi.js';
 const dir = new URL('..', import.meta.url);
 const read = f => fs.readFileSync(new URL(f, dir), 'utf8');
 const cut = s => s.slice(s.indexOf('/* <consensus> */'), s.indexOf('/* </consensus> */'));
@@ -8,6 +8,7 @@ const P = [{ id: 'andiol', name: 'Saint-Andiol' }, { id: 'bauzon', name: 'La Cro
 const time = Array.from({ length: 72 }, (_, k) => new Date(Date.UTC(2026, 11, 15, k)).toISOString().slice(0, 16));
 const H = (mins, snows = [0, 0, 0]) => { const h = { time }; MODELS.forEach((m, n) => { h['temperature_2m_' + m.id] = time.map((_, k) => mins[n] === null ? null : k === 30 ? mins[n] : 5); h['snowfall_' + m.id] = time.map((_, k) => snows[n] === null ? null : k === 12 ? snows[n] : 0); }); return h; };
 const C = (m, s) => consensus(H(m, s), '2026-12-15T07', true);
+const sky = (h, cloud, wind) => { for (const m of MODELS) { h['cloud_cover_' + m.id] = time.map(() => cloud); h['wind_speed_10m_' + m.id] = time.map(() => wind); } return h; };
 
 test('même logique dans l’appli et sur le serveur', () => assert.equal(cut(read('alerts.js')), cut(read('supabase/functions/daily-alerts/consensus.js'))));
 test('gel probable / possible / aucun', () => {
@@ -16,7 +17,7 @@ test('gel probable / possible / aucun', () => {
 });
 test('modèles absents', () => { assert.equal(C([-2, null, null]).frost.level, 'prévu'); assert.equal(C([null, null, null], [null, null, null]), null); assert.equal(consensus(H([1, 1, 1]), '2027-01-01T07', true), null); });
 test('seuil de neige 0,5 cm', () => { assert.equal(C([5, 5, 5], [.1, .4, 0]).snow, null); assert.equal(C([5, 5, 5], [.5, 2, 0]).snow.level, 'probable'); });
-test('créneaux', () => assert.deepEqual(['06:30', '07:20', '07:30', '08:50', '09:00', '09:10', '09:20'].map(phase), ['wait', 'wait', 'try', 'try', 'final', 'final', 'closed']));
+test('créneaux', () => assert.deepEqual(['07:30', '18:20', '18:30', '19:50', '20:00', '20:10', '20:20'].map(phase), ['wait', 'wait', 'try', 'try', 'final', 'final', 'closed']));
 test('messages', () => {
   const ok = C([5, 5, 5]), cold = C([-2, -2, -2]);
   assert.equal(message(P, { andiol: ok, bauzon: ok }, {}), null);
@@ -41,4 +42,18 @@ test('appli : superposition et pannes partielles', async () => {
   assert.equal([...d.daily.temperature_2m_min].join(), '-1,2'); assert.match(computeAlerts(PLACES[0], d)[0].body, /Gel possible/);
   down = 'models='; d = await fetchPlace(PLACES[0]); assert.equal(d.current.temperature_2m, 9); assert.equal(computeAlerts(PLACES[0], d).length, 0);
   down = 'open-meteo'; await assert.rejects(fetchPlace(PLACES[0]));
+});
+test('risque de gel : mini bas, ciel dégagé, peu de vent', () => {
+  const R = (m, c, w) => consensus(sky(H(m), c, w), '2026-12-15T18', true);
+  const r = R([1, 3, 3], 10, 5);
+  assert.equal(r.frost, null); assert.equal(riskText(r), 'risque de gel, 1 °C prévu demain vers 6 h, ciel dégagé et peu de vent');
+  assert.equal(R([1, 1, 1], 90, 5).risk, null); assert.equal(R([1, 1, 1], 10, 30).risk, null); assert.equal(R([2.1, 3, 3], 10, 5).risk, null);
+  assert.equal(R([-1, 1, 1], 10, 5).risk, null); // le gel annoncé l'emporte
+  assert.equal(consensus(H([1, 1, 1]), '2026-12-15T18', true).risk, null); // sans ciel ni vent, pas de conclusion
+  assert.equal(message(P, { andiol: r, bauzon: r }, {}).title, 'Risque de gel'); assert.equal(message(P, { andiol: r, bauzon: r }, { 'andiol-frost': false, 'bauzon-frost': false }), null);
+});
+test('neige : le soir, jusqu’au lendemain minuit', () => {
+  const h = H([5, 5, 5], [0, 0, 0]); MODELS.forEach(m => h['snowfall_' + m.id] = time.map((_, k) => k === 40 ? 2 : k === 50 ? 9 : 0));
+  assert.equal(snowText(consensus(h, '2026-12-15T18', true)), 'neige probable, environ 2 cm d’ici demain soir (3 modèles sur 3)');
+  assert.equal(consensus(h, '2026-12-15T18', false).snow, null);
 });

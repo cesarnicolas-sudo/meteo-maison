@@ -1,8 +1,8 @@
 /* Service worker : appli installable, fonctionnement hors ligne, contrôle des alertes en arrière-plan (Android/Chrome). */
-importScripts('alerts.js?v=9');
+importScripts('alerts.js?v=10');
 
-const VERSION = 'meteo-v15';
-const SHELL = ['./', 'index.html', 'alerts.js?v=9', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const VERSION = 'meteo-v16';
+const SHELL = ['./', 'index.html', 'alerts.js?v=10', 'chalet.js?v=1', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -36,7 +36,7 @@ self.addEventListener('fetch', e => {
   }
 });
 
-// Notification envoyée chaque matin par le serveur (Supabase) quand il y a gel ou neige
+// Notification envoyée chaque soir par le serveur (Supabase) quand il y a gel ou neige
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data ? e.data.text() : '' }; }
