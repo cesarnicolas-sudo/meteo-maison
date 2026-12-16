@@ -318,7 +318,9 @@ footer{margin-top:24px;font-size:12px;color:var(--dim);text-align:center}
 .prefs .switch{display:inline-flex;padding:0;min-height:44px;border:0;justify-content:center}
 
 /* Vigilance Météo-France */
-.alert.vigi{text-decoration:none;font-weight:500}.v2{background:#fff3b0;border-color:#e0b400;color:#5c4400}.v3{background:#ffd9ae;border-color:#ef7d00;color:#6e3200}.v4{background:#ffc9c4;border-color:#d11f1f;color:#7d0d0d}
+.nm{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.vg{display:inline-flex;align-items:center;gap:4px;border:1px solid;border-radius:99px;padding:2px 9px 2px 6px;font:600 12px/1.4 Figtree,sans-serif;white-space:nowrap}.vg svg{width:14px;height:14px;flex:none}
+.v2{background:#fff3b0;border-color:#e0b400;color:#5c4400}.v3{background:#ffd9ae;border-color:#ef7d00;color:#6e3200}.v4{background:#ffc9c4;border-color:#d11f1f;color:#7d0d0d}
 .vigis{display:grid;gap:8px}.vigis div{border:1px solid;border-radius:14px;padding:10px 12px;font-size:14px}
 
 /* Autres lieux */
@@ -544,9 +546,9 @@ function renderCards() {
       const j = i + k; if (j >= d.hourly.time.length) return '';
       return `<div>${+d.hourly.time[j].slice(11, 13)} h${icon(wx(d.hourly.weather_code[j])[1], !!d.hourly.is_day[j])}<b class="num">${f0(d.hourly.temperature_2m[j])}°</b></div>`;
     }).join('');
-    return `<button class="card" data-place="${p.id}" aria-label="Prévisions détaillées pour ${p.name}">
+    return `<button class="card" data-place="${p.id}" aria-label="Prévisions détaillées pour ${p.name}${vigiSay(p)}">
       <div class="scene ${skyClass(kind, day)}"><div class="deco">${DECO[p.deco]}</div>
-      <div class="card-top"><div><h2>${p.name}</h2><div class="sub">${p.sub}</div></div>${icon(kind, day)}</div>
+      <div class="card-top"><div><div class="nm"><h2>${p.name}</h2>${vigiTag(p)}</div><div class="sub">${p.sub}</div></div>${icon(kind, day)}</div>
       <div class="hero"><div class="temp num">${f0(c.temperature_2m)}<sup>°C</sup></div>
         <div class="cond"><b>${label}</b><span>Ressenti ${f0(c.apparent_temperature)}°</span>${mistral ? '<span class="tag">Mistral</span>' : ''}</div></div></div>
       <div class="info"><div class="facts">
@@ -573,7 +575,7 @@ async function loadVigi(force) {
   const deps = [...new Set([...PLACES, ...FAVS, ...(extra ? [extra] : [])].map(p => p.dep).filter(Boolean))].sort();
   if (!force && VG && Date.now() - VG.ts < 10 * 60e3 && deps.every(d => VG.deps.includes(d))) return;
   try { const [list, stamp] = await Promise.all(VIGI.urls(deps).map(u => getJson(u, 2))); VG = { ts: Date.now(), deps, list, stamp }; ls.set('meteo-vigilance-v1', VG); } catch (e) {}
-  renderAlerts(); renderFavs();
+  renderAlerts(); renderCards(); renderFavs();
 }
 function vigiHtml(p) {
   if (p.fav && !p.fr) return '';
@@ -583,12 +585,20 @@ function vigiHtml(p) {
     : `${v.length ? `<div class="vigis">${v.map(x => `<div class="v${x.level}"><b>${capit(VIGI.text(x, Date.now()))}</b></div>`).join('')}</div>` : '<p class="panel" style="margin:0">Pas de vigilance particulière dans le département.</p>'}<p class="note" style="margin:8px 2px 0">Département ${p.dep}, publiée ${at.toDateString() === new Date().toDateString() ? 'aujourd’hui' : 'le ' + at.getDate() + ' ' + MONTHS[at.getMonth()]} à ${at.getHours()} h ${String(at.getMinutes()).padStart(2, '0')}. Les crues n’y figurent pas : voir <a href="https://www.vigicrues.gouv.fr/" target="_blank" rel="noopener">Vigicrues</a>. ${link}</p>`}`;
 }
 
+/* Pastille à côté du nom : couleur du niveau le plus haut, phénomènes concernés ; les horaires sont dans la fiche */
+const VSHORT = { pluie: 'Pluie', vent: 'Vent', orages: 'Orages', 'neige / verglas': 'Neige-verglas', 'grand froid': 'Grand froid', avalanches: 'Avalanches', canicule: 'Canicule', 'vagues submersion': 'Submersion' };
+const vigiSay = p => (vigiOf(p) || []).map(v => '. ' + capit(VIGI.text(v, Date.now()))).join('');
+function vigiTag(p) {
+  const v = vigiOf(p); if (!v || !v.length) return '';
+  const now = Date.now(), same = v.filter(x => x.level === v[0].level), rest = v.length - 1;
+  return `<span class="vg v${v[0].level}" role="img" aria-label="${esc(v.map(x => capit(VIGI.text(x, now))).join('. '))}">${ICO.vigi}${esc(VSHORT[v[0].ph] || capit(v[0].ph))}${rest ? (same.length === 2 && rest === 1 && (VSHORT[v[0].ph] || '').length + (VSHORT[v[1].ph] || '').length < 13 ? ', ' + VSHORT[v[1].ph].toLowerCase() : ' +' + rest) : ''}</span>`;
+}
+
 function renderAlerts() {
   const list = [];
   for (const p of PLACES) for (const a of (ALERTS[p.id] || [])) list.push({ ...a, place: p });
-  const now = Date.now(), vg = PLACES.flatMap(p => (vigiOf(p) || []).map(v => ({ p, v }))).sort((a, b) => b.v.level - a.v.level);
-  $('#bellDot').hidden = !list.some(a => a.level !== 'tomorrow') && !vg.some(x => x.v.level >= 3);
-  $('#alerts').innerHTML = vg.map(({ p, v }) => `<a class="alert vigi v${v.level}" href="${VURL}" target="_blank" rel="noopener">${ICO.vigi}<span><b>${p.short}</b> · ${capit(VIGI.text(v, now))}</span></a>`).join('') + list.map(a => {
+  $('#bellDot').hidden = !list.some(a => a.level !== 'tomorrow') && !PLACES.some(p => (vigiOf(p) || []).some(v => v.level >= 3));
+  $('#alerts').innerHTML = list.map(a => {
     const t = a.level === 'tomorrow' ? `<b>${a.place.short}</b> · ${a.title} : ${a.body}` : `<b>${a.title}</b> · ${a.body}`;
     return `<div class="alert ${a.type} ${a.level === 'now' ? 'now' : ''}">${ICO[a.type]}<span>${t}</span></div>`;
   }).join('');
@@ -655,6 +665,7 @@ function openPlace(id) {
     ${p.fav ? `<div class="row-btns" style="margin:0 0 10px"><button class="chip ${isFav(id) ? '' : 'primary'}" id="favKeep" type="button">${isFav(id) ? 'Retirer de mes lieux' : 'Garder ce lieu'}</button><button class="chip" id="favRadar" type="button">Voir sur le radar</button></div>${favAlerts(p, d)}` : ''}
     <div class="card"><div class="scene ${skyClass(kind, !!c.is_day)}"><div class="deco">${DECO[p.deco]}</div>
       <div class="card-top"><div class="hero" style="margin:0"><div class="temp num">${f0(c.temperature_2m)}<sup>°C</sup></div><div class="cond"><b>${label}</b><span>Ressenti ${f0(c.apparent_temperature)}° · ${f0(d.daily.temperature_2m_min[ti])}° / ${f0(d.daily.temperature_2m_max[ti])}°</span></div></div>${icon(kind, !!c.is_day)}</div></div></div>
+    ${(vigiOf(p) || []).length ? vigiHtml(p) : ''}
     <div class="stats" style="margin-top:12px">
       <div class="stat"><small>Vent</small><b class="num">${arrow(c.wind_direction_10m)}${f0(c.wind_speed_10m)} <em>km/h</em></b><em>de ${dirName(c.wind_direction_10m)} · rafales ${f0(c.wind_gusts_10m)}</em></div>
       <div class="stat"><small>Humidité</small><b class="num">${f0(c.relative_humidity_2m)} <em>%</em></b><em>&nbsp;</em></div>
@@ -662,7 +673,7 @@ function openPlace(id) {
       <div class="stat"><small>Soleil</small><b class="num" style="font-size:19px">${d.daily.sunrise[ti].slice(11, 16)} – ${d.daily.sunset[ti].slice(11, 16)}</b><em>lever – coucher</em></div>
     </div>
     ${p.fav ? `<h4 class="sec-title">Pluie dans les 3 heures</h4>${nowcastHtml(p)}` : ''}
-    ${vigiHtml(p)}
+    ${(vigiOf(p) || []).length ? '' : vigiHtml(p)}
     ${votesHtml(p, d)}
     <h4 class="sec-title">Prochaines 24 heures</h4><div class="hours">${hours.join('')}</div>
     <h4 class="sec-title">7 jours <span class="note" style="font-family:Inter">· touchez un jour pour le détail</span></h4><div class="days">${days}</div>`;
@@ -691,8 +702,8 @@ function favRow(p) {
   const d = DATA[p.id], chev = ICO.chev;
   if (!d) return `<button class="fav" data-fav="${p.id}"><span></span><span><b>${esc(p.name)}</b><small>${failed.includes(p.id) ? 'Pas de réponse, nouvel essai bientôt' : 'Chargement…'}</small></span><span></span><span></span>${chev}</button>`;
   const c = d.current, ti = todayIdx(d), a = alertsOf(p, d)[0], old = age(p.id) > OLD, [label, kind] = wx(c.weather_code);
-  const vg = (vigiOf(p) || [])[0], word = vg && vg.level >= 3 ? 'Vigilance ' + VIGI.NAMES[vg.level] : a && { frost: 'Gel', snow: 'Neige', wind: 'Vent fort', rain: 'Grosses pluies', storm: 'Orage' }[a.type];
-  return `<button class="fav" data-fav="${p.id}" aria-label="Prévisions pour ${esc(p.name)}">${icon(kind, !!c.is_day)}<span><b>${esc(p.name)}</b><small>${old ? 'Il y a ' + agoTxt(age(p.id)) : word ? `<span class="al">${word}</span> · ${label}` : label}</small></span><span class="t num">${f0(c.temperature_2m)}°</span><small class="mm num">${f0(d.daily.temperature_2m_max[ti])}°<br>${f0(d.daily.temperature_2m_min[ti])}°</small>${chev}</button>`;
+  const word = a && { frost: 'Gel', snow: 'Neige', wind: 'Vent fort', rain: 'Grosses pluies', storm: 'Orage' }[a.type];
+  return `<button class="fav" data-fav="${p.id}" aria-label="Prévisions pour ${esc(p.name)}${vigiSay(p)}">${icon(kind, !!c.is_day)}<span><span class="nm"><b>${esc(p.name)}</b>${vigiTag(p)}</span><small>${old ? 'Il y a ' + agoTxt(age(p.id)) : word ? `<span class="al">${word}</span> · ${label}` : label}</small></span><span class="t num">${f0(c.temperature_2m)}°</span><small class="mm num">${f0(d.daily.temperature_2m_max[ti])}°<br>${f0(d.daily.temperature_2m_min[ti])}°</small>${chev}</button>`;
 }
 function renderFavs() {
   $('#favs').innerHTML = `${FAVS.length ? `<h2 class="sec-title">Mes autres lieux</h2><div class="favs">${FAVS.map(favRow).join('')}</div>` : ''}<div class="row-btns" style="justify-content:center;margin-top:14px"><button class="chip" id="favAdd" type="button">${FAVS.length ? 'Ajouter un lieu' : 'Voir la météo d’un autre lieu'}</button></div>`;
