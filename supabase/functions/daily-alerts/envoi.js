@@ -12,11 +12,13 @@ const KINDS = [
 ];
 const join = (a) => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " et " + a.at(-1);
 
-/* Message d'un téléphone. results : { lieu: consensus | null (météo indisponible) }. null = rien à envoyer. */
-export function message(places, results, prefs, test) {
+/* Message d'un téléphone. results : { lieu: consensus | null (météo indisponible) } ; vigi : { lieu: [{ level, text }] }, orange et rouge. null = rien à envoyer. */
+export function message(places, results, prefs, test, vigi = {}) {
   const on = (id, t) => prefs?.[`${id}-${t}`] !== false, lines = [], hit = new Map();
-  let down = 0, followed = 0;
+  let down = 0, followed = 0, top = 0;
   for (const p of places) {
+    const v = on(p.id, "vigi") ? vigi[p.id] ?? [] : [];
+    for (const x of v) { top = Math.max(top, x.level); lines.push(`${p.name} : ${x.text}.`); }
     if (!KINDS.some((k) => on(p.id, k[1]))) continue;
     followed++;
     const c = results[p.id];
@@ -26,14 +28,16 @@ export function message(places, results, prefs, test) {
   }
   if (test) return { title: "Météo Maison", body: ["Test : les alertes du soir fonctionnent ✓", ...lines].join("\n") };
   if (!lines.length) return null;
-  if (down && down === followed) return { title: "Météo indisponible", body: "Impossible de vérifier la météo ce soir. Pensez à regarder l’appli." };
+  if (down && down === followed && !top) return { title: "Météo indisponible", body: "Impossible de vérifier la météo ce soir. Pensez à regarder l’appli." };
   const kinds = KINDS.filter((k) => hit.has(k[0])), words = [...new Set(kinds.map((k) => k[3]))];
   const title = !kinds.length ? "Météo incomplète" : words.length === 1 ? kinds[0][4] : join(words).replace(/^./, (x) => x.toUpperCase());
+  if (top) return { title: top === 4 ? "Vigilance rouge" : "Vigilance orange", body: lines.join("\n") };
   return { title, body: lines.join("\n") };
 }
-export function summary(places, results) {
-  return places.flatMap((p) => {
+export function summary(places, results, vigi) {
+  return (vigi === null ? ["vigilance indisponible"] : []).concat(places.flatMap((p) => {
     const c = results[p.id];
-    return c ? KINDS.filter((k) => c[k[0]]).map((k) => `${p.name} : ${k[2](c)}`) : [`${p.name} : météo indisponible`];
-  }).join(" | ") || "aucune alerte";
+    const v = (vigi?.[p.id] ?? []).map((x) => `${p.name} : ${x.text}`);
+    return v.concat(c ? KINDS.filter((k) => c[k[0]]).map((k) => `${p.name} : ${k[2](c)}`) : [`${p.name} : météo indisponible`]);
+  })).join(" | ") || "aucune alerte";
 }

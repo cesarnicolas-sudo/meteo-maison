@@ -6,11 +6,11 @@ const LIEUX = (() => {
   function make(o) {
     const lat = r3(o.lat), lon = r3(o.lon), high = (o.alt || 0) >= 1000;
     return { id: `x${lat}_${lon}`.replace(/[.-]/g, m => m === '-' ? 'm' : 'p'), name: o.name, short: o.name.length > 16 ? o.name.slice(0, 15) + '…' : o.name, area: o.area || '', sub: o.area || '', lat, lon, elev: null,
-      gust: high ? 90 : 80, rain: high ? 80 : 50, deco: (o.alt || 0) >= 600 ? 'mountain' : 'plain', fav: true, fr: !!o.fr, tz: o.fr ? 'Europe/Paris' : 'auto' };
+      gust: high ? 90 : 80, rain: high ? 80 : 50, deco: (o.alt || 0) >= 600 ? 'mountain' : 'plain', fav: true, fr: !!o.fr, dep: o.dep || null, tz: o.fr ? 'Europe/Paris' : 'auto' };
   }
   const key = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const same = (a, b) => Math.abs(a.lat - b.lat) < .15 && Math.abs(a.lon - b.lon) < .2 && (key(a.name).includes(key(b.name)) || key(b.name).includes(key(a.name)));
-  const fromCommune = c => make({ name: c.nom, area: [c.departement && c.departement.nom, c.codesPostaux && c.codesPostaux[0]].filter(Boolean).join(' · '), lat: c.centre.coordinates[1], lon: c.centre.coordinates[0], fr: true });
+  const fromCommune = c => make({ name: c.nom, area: [c.departement && c.departement.nom, c.codesPostaux && c.codesPostaux[0]].filter(Boolean).join(' · '), lat: c.centre.coordinates[1], lon: c.centre.coordinates[0], fr: true, dep: c.departement && c.departement.code });
   const fromGeo = g => make({ name: g.name, area: g.country_code === 'FR' ? g.admin2 || g.admin1 || 'France' : [g.admin1 !== g.name && g.admin1, COUNTRY(g.country_code)].filter(Boolean).join(', '), lat: g.latitude, lon: g.longitude, alt: g.elevation, fr: g.country_code === 'FR' });
 
   /* Communes d'abord, puis lieux-dits et stations de France, puis l'étranger. L'altitude vient d'Open-Meteo quand les deux se recoupent. */
@@ -41,7 +41,9 @@ const LIEUX = (() => {
   async function near(lat, lon, get) {
     const c = await get(`https://geo.api.gouv.fr/communes?lat=${r3(lat)}&lon=${r3(lon)}&fields=nom,departement`).catch(() => null);
     const x = Array.isArray(c) && c[0];
-    return make({ name: x ? x.nom : 'Ma position', area: x && x.departement ? x.departement.nom : '', lat, lon, fr: !!x });
+    return make({ name: x ? x.nom : 'Ma position', area: x && x.departement ? x.departement.nom : '', lat, lon, fr: !!x, dep: x && x.departement && x.departement.code });
   }
-  return { MAX, make, merge, search, near };
+  /* Code du département d'un lieu-dit, pour la vigilance */
+  const depOf = (p, get) => near(p.lat, p.lon, get).then(x => x.dep);
+  return { MAX, make, merge, search, near, depOf };
 })();

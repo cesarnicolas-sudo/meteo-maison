@@ -28,7 +28,7 @@ Deno.serve(async (req) => {
   const p256dh = String(sub?.keys?.p256dh ?? ""), auth = String(sub?.keys?.auth ?? "");
   if (!p256dh || !auth || p256dh.length > 200 || auth.length > 100) return json({ error: "clés invalides" }, 400);
   const prefs: Record<string, boolean> = {};
-  for (const [k, v] of Object.entries(body?.prefs ?? {})) if (/^(andiol|bauzon)-(frost|snow|wind|rain|storm)$/.test(k)) prefs[k] = v === true;
+  for (const [k, v] of Object.entries(body?.prefs ?? {})) if (/^(andiol|bauzon)-(frost|snow|wind|rain|storm|vigi)$/.test(k)) prefs[k] = v === true;
   const { error } = await db.from("push_subscriptions").upsert(
     { endpoint, p256dh, auth, prefs, user_agent: (req.headers.get("user-agent") ?? "").slice(0, 200), updated_at: new Date().toISOString() },
     { onConflict: "endpoint" },

@@ -3,10 +3,11 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 import { consensus, MODELS } from "./consensus.js";
 import { message, phase, summary } from "./envoi.js";
+import { VIGI } from "./vigilance.js";
 
 const PLACES = [
-  { id: "andiol", name: "Saint-Andiol", lat: 43.8336, lon: 4.9456, elev: null as number | null, gust: 80, rain: 30 },
-  { id: "bauzon", name: "La Croix de Bauzon", lat: 44.6294, lon: 4.0907, elev: 1365, gust: 90, rain: 80 },
+  { id: "andiol", name: "Saint-Andiol", lat: 43.8336, lon: 4.9456, elev: null as number | null, gust: 80, rain: 30, dep: "13" },
+  { id: "bauzon", name: "La Croix de Bauzon", lat: 44.6294, lon: 4.0907, elev: 1365, gust: 90, rain: 80, dep: "07" },
 ];
 
 async function getJson(url: string) {
@@ -38,6 +39,15 @@ async function look(p: typeof PLACES[0], nowHour: string) {
   } catch (e) { console.error(p.id, "secours", e); return null; }
 }
 
+/* Vigilance orange ou rouge par lieu ; null si la source ne répond pas (noté au journal, n'empêche pas les autres alertes). */
+async function vigilance() {
+  try {
+    const [list, stamp] = await Promise.all(VIGI.urls(PLACES.map((p) => p.dep)).map(getJson)), now = Date.now(), v = VIGI.read(list, stamp, now);
+    if (!v) throw new Error("publication absente ou trop ancienne");
+    return Object.fromEntries(PLACES.map((p) => [p.id, ((v.deps as any)[p.dep] ?? []).filter((x: any) => x.level >= 3).map((x: any) => ({ level: x.level, text: VIGI.text(x, now) }))]));
+  } catch (e) { console.error("vigilance", e); return null; }
+}
+
 Deno.serve(async (req) => {
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const { data: cfgRows, error: cfgErr } = await db.from("app_config").select("key,value");
@@ -58,10 +68,10 @@ Deno.serve(async (req) => {
     if (row && row.status !== "en_cours" && !force) return Response.json({ skipped: "déjà fait aujourd'hui" });
   }
 
-  const found = await Promise.all(PLACES.map((p) => look(p, `${today}T${hhmm.slice(0, 2)}`)));
+  const [vigi, ...found] = await Promise.all([vigilance(), ...PLACES.map((p) => look(p, `${today}T${hhmm.slice(0, 2)}`))]);
   const results = Object.fromEntries(PLACES.map((p, k) => [p.id, found[k]]));
-  const missing = found.some((c) => !c), text = summary(PLACES, results);
-  if (dry) return Response.json({ today, hhmm, text, message: message(PLACES, results, {}, false), results });
+  const missing = found.some((c) => !c), text = summary(PLACES, results, vigi);
+  if (dry) return Response.json({ today, hhmm, text, message: message(PLACES, results, {}, false, vigi ?? {}), vigi, results });
 
   const delivered: number[] = force ? [] : [...(row?.delivered ?? [])];
   const save = async (status: string) => {
@@ -78,7 +88,7 @@ Deno.serve(async (req) => {
   let failed = 0;
   for (const s of subs ?? []) {
     if (delivered.includes(s.id)) continue;
-    const m = message(PLACES, results, s.prefs, test);
+    const m = message(PLACES, results, s.prefs, test, vigi ?? {});
     if (!m) continue;
     try {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },

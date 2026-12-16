@@ -31,6 +31,7 @@ L'onglet Webcam affiche le flux en direct de la station (lecteur IPCamLive du si
 - `index.html` : l'appli
 - `alerts.js` : lieux, données et règles d'alerte (coordonnées modifiables ici)
 - `chalet.js` : calculs de la fiche « Je monte au chalet »
+- `vigilance.js` : vigilance Météo-France par département (copie dans `daily-alerts`)
 - `lieux.js` : recherche de lieux (communes de France, Open-Meteo)
 - `jardin.js` : calculs de « Faut-il arroser ? »
 - `sw.js` : fonctionnement hors ligne et notifications

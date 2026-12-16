@@ -317,6 +317,10 @@ footer{margin-top:24px;font-size:12px;color:var(--dim);text-align:center}
 .prefs{width:100%;border-collapse:collapse}.prefs th{font-weight:500;font-size:12px;color:var(--mute);padding:8px 0;text-align:center}.prefs td{padding:8px 0;border-top:1px solid var(--line);text-align:center}.prefs td:first-child{text-align:left}
 .prefs .switch{display:inline-flex;padding:0;min-height:44px;border:0;justify-content:center}
 
+/* Vigilance Météo-France */
+.alert.vigi{text-decoration:none;font-weight:500}.v2{background:#fff3b0;border-color:#e0b400;color:#5c4400}.v3{background:#ffd9ae;border-color:#ef7d00;color:#6e3200}.v4{background:#ffc9c4;border-color:#d11f1f;color:#7d0d0d}
+.vigis{display:grid;gap:8px}.vigis div{border:1px solid;border-radius:14px;padding:10px 12px;font-size:14px}
+
 /* Autres lieux */
 .favs{background:var(--panel);border-radius:var(--r);overflow:hidden;box-shadow:0 10px 24px -14px rgba(28,90,160,.55)}
 .fav{display:grid;grid-template-columns:40px minmax(0,1fr) auto auto 16px;gap:10px;align-items:center;width:100%;text-align:left;padding:10px 14px;min-height:60px;border-bottom:1px solid var(--line)}
@@ -413,7 +417,7 @@ footer{margin-top:24px;font-size:12px;color:var(--dim);text-align:center}
     <p class="note">Flux vidéo de la station (IPCamLive). Si l'image reste noire ou affiche « offline », la caméra est en maintenance côté station.</p>
   </section>
 
-  <footer>Prévisions : Open-Meteo (Météo-France, ECMWF, DWD) · Relevés : Météo-France · Radar : RainViewer · Communes : geo.api.gouv.fr · Fond de carte : OpenStreetMap</footer>
+  <footer>Prévisions : Open-Meteo (Météo-France, ECMWF, DWD) · Relevés : Météo-France · Vigilance : Météo-France via Opendatasoft · Radar : RainViewer · Communes : geo.api.gouv.fr · Fond de carte : OpenStreetMap</footer>
 </div>
 
 <nav class="tabs" aria-label="Sections"><div class="in">
@@ -430,10 +434,11 @@ footer{margin-top:24px;font-size:12px;color:var(--dim);text-align:center}
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="alerts.js?v=12"></script>
+<script src="alerts.js?v=13"></script>
 <script src="chalet.js?v=2"></script>
 <script src="jardin.js?v=1"></script>
-<script src="lieux.js?v=1"></script>
+<script src="lieux.js?v=2"></script>
+<script src="vigilance.js?v=1"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -501,6 +506,7 @@ function icon(kind, day = true) {
 }
 const arrow = deg => `<svg viewBox="0 0 24 24" class="compass" style="transform:rotate(${deg + 180}deg)" aria-hidden="true"><path d="M12 3l5 15-5-3-5 3z" fill="currentColor"/></svg>`;
 const ICO = {
+  vigi: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5L2.5 20h19z"/><path d="M12 10v4.5M12 17.4v.1"/></svg>',
   wind: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7a2 2 0 1 1-2 2"/></svg>',
   rain: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11z"/></svg>',
   storm: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2L5 14h6l-1 8 9-13h-6z"/></svg>',
@@ -557,11 +563,32 @@ function renderCards() {
   $('#cards').querySelectorAll('.card').forEach(b => b.addEventListener('click', () => openPlace(b.dataset.place)));
 }
 
+/* ---------- Vigilance officielle ---------- */
+let VG = ls.get('meteo-vigilance-v1', null); // { ts, deps demandés, list, stamp }
+const VURL = 'https://vigilance.meteofrance.fr/fr';
+const vigiNow = () => VG ? VIGI.read(VG.list, VG.stamp, Date.now()) : null;
+const vigiOf = p => { const v = vigiNow(); return v && p.dep && VG.deps.includes(p.dep) ? v.deps[p.dep] || [] : null; };
+const capit = s => s[0].toUpperCase() + s.slice(1);
+async function loadVigi(force) {
+  const deps = [...new Set([...PLACES, ...FAVS, ...(extra ? [extra] : [])].map(p => p.dep).filter(Boolean))].sort();
+  if (!force && VG && Date.now() - VG.ts < 10 * 60e3 && deps.every(d => VG.deps.includes(d))) return;
+  try { const [list, stamp] = await Promise.all(VIGI.urls(deps).map(u => getJson(u, 2))); VG = { ts: Date.now(), deps, list, stamp }; ls.set('meteo-vigilance-v1', VG); } catch (e) {}
+  renderAlerts(); renderFavs();
+}
+function vigiHtml(p) {
+  if (p.fav && !p.fr) return '';
+  const v = vigiOf(p), at = vigiNow() && new Date(vigiNow().at);
+  const link = `<a href="${VURL}" target="_blank" rel="noopener">Carte et consignes officielles</a>`;
+  return `<h4 class="sec-title">Vigilance Météo-France</h4>${v === null ? `<p class="panel" style="margin:0">Vigilance indisponible pour l’instant, ce qui ne veut pas dire qu’il n’y en a pas. ${link}</p>`
+    : `${v.length ? `<div class="vigis">${v.map(x => `<div class="v${x.level}"><b>${capit(VIGI.text(x, Date.now()))}</b></div>`).join('')}</div>` : '<p class="panel" style="margin:0">Pas de vigilance particulière dans le département.</p>'}<p class="note" style="margin:8px 2px 0">Département ${p.dep}, publiée ${at.toDateString() === new Date().toDateString() ? 'aujourd’hui' : 'le ' + at.getDate() + ' ' + MONTHS[at.getMonth()]} à ${at.getHours()} h ${String(at.getMinutes()).padStart(2, '0')}. Les crues n’y figurent pas : voir <a href="https://www.vigicrues.gouv.fr/" target="_blank" rel="noopener">Vigicrues</a>. ${link}</p>`}`;
+}
+
 function renderAlerts() {
   const list = [];
   for (const p of PLACES) for (const a of (ALERTS[p.id] || [])) list.push({ ...a, place: p });
-  $('#bellDot').hidden = !list.some(a => a.level !== 'tomorrow');
-  $('#alerts').innerHTML = list.map(a => {
+  const now = Date.now(), vg = PLACES.flatMap(p => (vigiOf(p) || []).map(v => ({ p, v }))).sort((a, b) => b.v.level - a.v.level);
+  $('#bellDot').hidden = !list.some(a => a.level !== 'tomorrow') && !vg.some(x => x.v.level >= 3);
+  $('#alerts').innerHTML = vg.map(({ p, v }) => `<a class="alert vigi v${v.level}" href="${VURL}" target="_blank" rel="noopener">${ICO.vigi}<span><b>${p.short}</b> · ${capit(VIGI.text(v, now))}</span></a>`).join('') + list.map(a => {
     const t = a.level === 'tomorrow' ? `<b>${a.place.short}</b> · ${a.title} : ${a.body}` : `<b>${a.title}</b> · ${a.body}`;
     return `<div class="alert ${a.type} ${a.level === 'now' ? 'now' : ''}">${ICO[a.type]}<span>${t}</span></div>`;
   }).join('');
@@ -635,6 +662,7 @@ function openPlace(id) {
       <div class="stat"><small>Soleil</small><b class="num" style="font-size:19px">${d.daily.sunrise[ti].slice(11, 16)} – ${d.daily.sunset[ti].slice(11, 16)}</b><em>lever – coucher</em></div>
     </div>
     ${p.fav ? `<h4 class="sec-title">Pluie dans les 3 heures</h4>${nowcastHtml(p)}` : ''}
+    ${vigiHtml(p)}
     ${votesHtml(p, d)}
     <h4 class="sec-title">Prochaines 24 heures</h4><div class="hours">${hours.join('')}</div>
     <h4 class="sec-title">7 jours <span class="note" style="font-family:Inter">· touchez un jour pour le détail</span></h4><div class="days">${days}</div>`;
@@ -663,7 +691,7 @@ function favRow(p) {
   const d = DATA[p.id], chev = ICO.chev;
   if (!d) return `<button class="fav" data-fav="${p.id}"><span></span><span><b>${esc(p.name)}</b><small>${failed.includes(p.id) ? 'Pas de réponse, nouvel essai bientôt' : 'Chargement…'}</small></span><span></span><span></span>${chev}</button>`;
   const c = d.current, ti = todayIdx(d), a = alertsOf(p, d)[0], old = age(p.id) > OLD, [label, kind] = wx(c.weather_code);
-  const word = a && { frost: 'Gel', snow: 'Neige', wind: 'Vent fort', rain: 'Grosses pluies', storm: 'Orage' }[a.type];
+  const vg = (vigiOf(p) || [])[0], word = vg && vg.level >= 3 ? 'Vigilance ' + VIGI.NAMES[vg.level] : a && { frost: 'Gel', snow: 'Neige', wind: 'Vent fort', rain: 'Grosses pluies', storm: 'Orage' }[a.type];
   return `<button class="fav" data-fav="${p.id}" aria-label="Prévisions pour ${esc(p.name)}">${icon(kind, !!c.is_day)}<span><b>${esc(p.name)}</b><small>${old ? 'Il y a ' + agoTxt(age(p.id)) : word ? `<span class="al">${word}</span> · ${label}` : label}</small></span><span class="t num">${f0(c.temperature_2m)}°</span><small class="mm num">${f0(d.daily.temperature_2m_max[ti])}°<br>${f0(d.daily.temperature_2m_min[ti])}°</small>${chev}</button>`;
 }
 function renderFavs() {
@@ -671,7 +699,10 @@ function renderFavs() {
   $('#favAdd').addEventListener('click', openFind);
   $('#favs').querySelectorAll('[data-fav]').forEach(b => b.addEventListener('click', () => visit(placeOf(b.dataset.fav))));
 }
-async function loadOne(p) { try { DATA[p.id] = await fetchPlace(p); TS[p.id] = Date.now(); return true; } catch (e) { return false; } }
+async function loadOne(p) {
+  if (p.fr && !p.dep) { try { p.dep = await LIEUX.depOf(p, u => getJson(u, 1, 5000)); if (isFav(p.id)) ls.set('meteo-lieux-v1', FAVS); } catch (e) {} }
+  await Promise.race([loadVigi(), new Promise(r => setTimeout(r, 2500))]); // la fiche n'attend pas la vigilance
+  try { DATA[p.id] = await fetchPlace(p); TS[p.id] = Date.now(); return true; } catch (e) { return false; } }
 /* Ouvre la fiche d'un lieu, en le chargeant si besoin */
 let visiting = null;
 async function visit(p) {
@@ -835,8 +866,8 @@ async function openSettings() {
   else if (perm === 'unsupported') status = '<span style="color:var(--warn)">●</span><span>Ce navigateur ne gère pas les notifications.</span>';
   else status = '<span style="color:var(--sun)">●</span><span>Notifications pas encore autorisées.</span>';
   const sw = (p, type, lbl) => `<td><label class="switch"><input type="checkbox" aria-label="${lbl} à ${p.name}" data-pref="${p.id}-${type}" ${prefs[p.id + '-' + type] === false ? '' : 'checked'}></label></td>`;
-  const kinds = [['frost', 'Gel'], ['snow', 'Neige'], ['wind', 'Vent fort'], ['rain', 'Grosses pluies'], ['storm', 'Orages']];
-  const active = PLACES.flatMap(p => (ALERTS[p.id] || []).map(a => `<li>${a.level === 'tomorrow' ? p.short + ' · ' : ''}${a.title} — ${a.body}</li>`)).join('');
+  const kinds = [['frost', 'Gel'], ['snow', 'Neige'], ['wind', 'Vent fort'], ['rain', 'Grosses pluies'], ['storm', 'Orages'], ['vigi', 'Vigilance orange ou rouge']];
+  const active = PLACES.flatMap(p => (vigiOf(p) || []).map(v => `<li>${p.short} — ${capit(VIGI.text(v, Date.now()))}</li>`)).join('') + PLACES.flatMap(p => (ALERTS[p.id] || []).map(a => `<li>${a.level === 'tomorrow' ? p.short + ' · ' : ''}${a.title} — ${a.body}</li>`)).join('');
   $('#pane').innerHTML = `<div class="grab"></div><div class="sheet-head"><h3 id="sheetTitle">Alertes<small>Au plus une notification par jour, le soir</small></h3><button class="icon-btn" data-close aria-label="Fermer">${ICO.close}</button></div>
     <div class="status">${status}</div>
     <div class="row-btns">${perm === 'default' || (perm === 'granted' && !sub) ? '<button class="chip primary" id="btnPerm">Activer les notifications</button>' : ''}${perm === 'granted' ? '<button class="chip" id="btnTest">Envoyer une notification test</button>' : ''}</div>
@@ -844,7 +875,7 @@ async function openSettings() {
     <h4 class="sec-title">En ce moment</h4>${active ? `<ul class="panel" style="margin:0;padding-left:34px">${active}</ul>` : '<p class="panel" style="margin:0">Aucune alerte pour le moment.</p>'}
     <h4 class="sec-title">Me prévenir pour</h4><div class="panel" style="padding:4px 16px">
       <table class="prefs"><thead><tr><th></th>${PLACES.map(p => `<th>${p.short}</th>`).join('')}</tr></thead><tbody>${kinds.map(([t, l]) => `<tr><td>${l}</td>${PLACES.map(p => sw(p, t, l)).join('')}</tr>`).join('')}</tbody></table></div>
-    <details class="help"><summary>Quand les alertes arrivent-elles ?</summary><p>Chaque soir à 18 h 30, le serveur regarde la nuit et la journée du lendemain pour les deux lieux. Il compare trois modèles météo : « probable » veut dire que la majorité annonce du gel (ou au moins 0,5 cm de neige), « possible » qu'une minorité le prévoit. « Risque de gel » veut dire qu'aucun modèle n'annonce moins de 0 °C, mais que la nuit s'y prête : 2 °C ou moins, ciel dégagé et peu de vent. Vent fort : rafales de 80 km/h ou plus à Saint-Andiol, 90 à Bauzon. Grosses pluies : 30 mm ou plus en 24 h à Saint-Andiol, 80 à Bauzon. Pour ces deux alertes, il faut l'accord de deux modèles. Les orages sont mal vus par les modèles : un seul suffit, et certains peuvent passer inaperçus. Ces alertes ne remplacent pas la vigilance de Météo-France. Vous recevez au plus une notification par jour, même appli fermée et téléphone verrouillé. Les jours sans rien à signaler, rien n'est envoyé. Si la météo ne répond pas, le serveur réessaie toutes les 10 minutes jusqu'à 20 h, puis vous prévient qu'il n'a pas pu vérifier. Dans l'appli, le bandeau d'alertes reste à jour en permanence.</p></details>`;
+    <details class="help"><summary>Quand les alertes arrivent-elles ?</summary><p>Chaque soir à 18 h 30, le serveur regarde la nuit et la journée du lendemain pour les deux lieux. Il compare trois modèles météo : « probable » veut dire que la majorité annonce du gel (ou au moins 0,5 cm de neige), « possible » qu'une minorité le prévoit. « Risque de gel » veut dire qu'aucun modèle n'annonce moins de 0 °C, mais que la nuit s'y prête : 2 °C ou moins, ciel dégagé et peu de vent. Vent fort : rafales de 80 km/h ou plus à Saint-Andiol, 90 à Bauzon. Grosses pluies : 30 mm ou plus en 24 h à Saint-Andiol, 80 à Bauzon. Pour ces deux alertes, il faut l'accord de deux modèles. Les orages sont mal vus par les modèles : un seul suffit, et certains peuvent passer inaperçus. La vigilance officielle de Météo-France (orange ou rouge) est vérifiée au même moment ; si elle est publiée dans la journée, elle s'affiche dans l'appli mais la notification n'arrive que le soir. Vous recevez au plus une notification par jour, même appli fermée et téléphone verrouillé. Les jours sans rien à signaler, rien n'est envoyé. Si la météo ne répond pas, le serveur réessaie toutes les 10 minutes jusqu'à 20 h, puis vous prévient qu'il n'a pas pu vérifier. Dans l'appli, le bandeau d'alertes reste à jour en permanence.</p></details>`;
   $('#pane').querySelectorAll('[data-pref]').forEach(i => i.addEventListener('change', async () => { const pr = await prefsGet(); pr[i.dataset.pref] = i.checked; await prefsSet(pr); subscribePush(); }));
   const bp = $('#btnPerm'); bp && bp.addEventListener('click', async () => { try { await Notification.requestPermission(); } catch (e) {} const ok = await subscribePush(); toast(ok ? 'Alertes du soir activées' : 'Inscription impossible pour l\u2019instant'); openSettings(); });
   const bt = $('#btnTest'); bt && bt.addEventListener('click', async () => { try { const r = await navigator.serviceWorker.ready; await r.showNotification('Météo Maison', { body: 'Les notifications fonctionnent ✓', icon: 'icons/icon-192.png' }); } catch (e) { toast('Impossible d’envoyer la notification.'); } });
@@ -1131,7 +1162,7 @@ try { renderChalet(); } catch (e) {}
 let loading = false, retryT = null, retryN = 0;
 async function load(manual) {
   if (loading) return; loading = true; $('#btnRefresh').classList.add('spin'); clearTimeout(retryT);
-  loadReal(); loadChalet();
+  loadReal(); loadChalet(); loadVigi(manual);
   try {
     failed = [];
     // Chaque lieu s'affiche dès qu'il est prêt ; l'échec de l'un ne bloque pas l'autre

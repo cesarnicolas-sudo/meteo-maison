@@ -1,7 +1,7 @@
 /* Logique partagée entre la page et le service worker : lieux, API, alertes. */
 const PLACES = [
-  { id: 'andiol', name: 'Saint-Andiol', short: 'St-Andiol', sub: 'Bouches-du-Rhône · 70 m', lat: 43.8336, lon: 4.9456, elev: null, gust: 80, rain: 30, deco: 'provence' },
-  { id: 'bauzon', name: 'La Croix de Bauzon', short: 'Bauzon', sub: 'Ardèche · station 1 365 m', lat: 44.6294, lon: 4.0907, elev: 1365, gust: 90, rain: 80, deco: 'mountain' }
+  { id: 'andiol', name: 'Saint-Andiol', short: 'St-Andiol', sub: 'Bouches-du-Rhône · 70 m', lat: 43.8336, lon: 4.9456, elev: null, gust: 80, rain: 30, dep: '13', deco: 'provence' },
+  { id: 'bauzon', name: 'La Croix de Bauzon', short: 'Bauzon', sub: 'Ardèche · station 1 365 m', lat: 44.6294, lon: 4.0907, elev: 1365, gust: 90, rain: 80, dep: '07', deco: 'mountain' }
 ];
 
 /* <consensus> */
