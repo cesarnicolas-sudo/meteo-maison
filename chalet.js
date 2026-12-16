@@ -33,8 +33,9 @@ const CHALET = (() => {
     const lv = r.map(x => x.lvl).sort((x, y) => x - y), count = {};
     r.forEach(x => x.why.forEach(w => count[w] = (count[w] || 0) + 1));
     const why = Object.keys(count).filter(w => count[w] * 2 >= r.length);
+    const maybe = Object.keys(count).filter(w => !why.includes(w));
     // Niveau de la majorité ; à égalité, le plus prudent
-    return { lvl: lv[Math.floor(lv.length / 2)], why, split: lv[0] !== lv[lv.length - 1], n: r.length, snow: median(r.map(x => x.sn)), tmin: median(r.map(x => x.tmin)) };
+    return { lvl: lv[Math.floor(lv.length / 2)], why, maybe, n: r.length, snow: median(r.map(x => x.sn)), tmin: median(r.map(x => x.tmin)) };
   }
 
   function build(h, now) {

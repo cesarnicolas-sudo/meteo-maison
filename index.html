@@ -392,7 +392,7 @@ footer{margin-top:24px;font-size:12px;color:var(--dim);text-align:center}
 <div class="toast" id="toast"></div>
 
 <script src="alerts.js?v=10"></script>
-<script src="chalet.js?v=1"></script>
+<script src="chalet.js?v=2"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -848,9 +848,9 @@ function renderChalet() {
   const LV = ['Tranquille', 'Prudence', 'À éviter'], cm = x => x < .1 ? '0' : x < 1 ? f1(x) : f0(x);
   const rng = s => !s ? '—' : cm(s.lo) === cm(s.hi) ? cm(s.hi) : cm(s.lo) + ' à ' + cm(s.hi);
   const spread = s => !s ? 'donnée indisponible' : cm(s.lo) === cm(s.hi) ? 'les modèles sont d’accord' : `de ${cm(s.lo)} à ${cm(s.hi)} cm selon les modèles`;
-  const b = c.best, reasons = s => s.why.length ? s.why.join(', ') : s.split ? 'modèles en désaccord' : '';
+  const b = c.best, reasons = s => s.why.length ? s.why.join(', ') : s.maybe.length ? 'possible : ' + s.maybe.join(', ') : '';
   const head = !b ? ['l2', 'Dans les 7 jours', 'Aucun bon créneau pour l’instant', 'Neige, verglas ou vent fort à chaque demi-journée.']
-    : ['l' + b.lvl, b.lvl ? 'Le moins mauvais créneau' : 'Prochain bon créneau', `${dn(b.day)} ${b.day <= tom ? '' : pd(b.day).getDate() + ' '}${b.part}`, b.lvl ? 'Prudence : ' + (reasons(b) || 'conditions incertaines') + '.' : 'Ni neige, ni verglas, ni vent fort prévus.'];
+    : ['l' + b.lvl, b.lvl ? 'Le moins mauvais créneau' : 'Prochain bon créneau', `${dn(b.day)} ${b.day <= tom ? '' : pd(b.day).getDate() + ' '}${b.part}`, b.lvl ? 'Prudence : ' + (reasons(b) || 'conditions incertaines') + '.' : b.maybe.length ? `Rien de gênant pour la majorité des modèles, mais un modèle annonce : ${b.maybe.join(', ')}.` : 'Ni neige, ni verglas, ni vent fort, ni brouillard prévus.'];
   const iceS = c.slots.find(s => s.why.includes('verglas') || s.why.includes('pluie verglaçante'));
   const line = c.line ? ['vers ' + f0(c.line.alt) + ' <em>m</em>', (c.line.alt <= CHALET.ALT ? 'sous le chalet : neige possible' : 'au-dessus du chalet : pluie') + ', ' + (c.line.at.slice(0, 10) === today ? 'aujourd’hui' : dn(c.line.at.slice(0, 10)).toLowerCase()) + ' vers ' + +c.line.at.slice(11, 13) + ' h'] : ['—', c.lineKnown ? 'pas de pluie ni de neige sous 48 h' : 'donnée indisponible'];
   const days = [...new Set(c.slots.map(s => s.day))], cell = s => s ? `<div class="slot l${s.lvl}"><b>${LV[s.lvl]}</b>${reasons(s) || '&nbsp;'}${s.snow >= .5 ? `<br>${cm(s.snow)} cm` : ''}</div>` : '<div class="slot na">passé</div>';
@@ -866,7 +866,7 @@ function renderChalet() {
     <h2 class="sec-title">Risque météo sur la route</h2>
     <div class="trip"><div class="hd"><span></span><span>Matin</span><span>Après-midi</span></div>${days.map(d => `<div><span class="dn">${dn(d)}<small>${pd(d).getDate()} ${MON_S[pd(d).getMonth()]}</small></span>${['matin', 'après-midi'].map(x => cell(c.slots.find(s => s.day === d && s.part === x))).join('')}</div>`).join('')}</div>
     <p class="note" style="margin-top:10px">Matin : 7 h à 12 h ; après-midi : 12 h à 18 h. Calculé à 1 365 m en croisant trois modèles ; au-delà de 4 jours, c’est une tendance. L’appli ne connaît pas l’état réel de la route (salage, déneigement, fermeture) : vérifiez avant de partir. Pneus hiver ou chaînes obligatoires en saison.</p>
-    <div class="row-btns"><button class="chip primary" id="chCam" type="button">Voir la webcam</button><a class="chip" href="https://geoportail.ardeche.fr/infostrafic07/index.html" target="_blank" rel="noopener">État des routes</a><a class="chip" href="https://www.skiinfo.fr/massif-central/la-croix-de-bauzon/bulletin-neige" target="_blank" rel="noopener">Enneigement</a></div>`;
+    <div class="row-btns"><button class="chip primary" id="chCam" type="button">Voir la webcam</button><a class="chip" href="https://www.ardeche.fr/193-infos-trafic.htm" target="_blank" rel="noopener">État des routes</a><a class="chip" href="https://www.skiinfo.fr/massif-central/la-croix-de-bauzon/bulletin-neige" target="_blank" rel="noopener">Enneigement</a></div>`;
   $('#chCam').addEventListener('click', () => document.querySelector('.tab[data-t="webcam"]').click());
 }
 
