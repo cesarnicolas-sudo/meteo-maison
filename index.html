@@ -26,7 +26,7 @@ TYPE     : Fredoka, ronde et gaie, pour les titres et les chiffres ; Figtree pou
 :root{
   --bg:#eaf6ff;--bg2:#f1f8ff;--panel:#ffffff;--panel2:#e3f1ff;--line:#d3e3f3;
   --ink:#17315c;--mute:#506386;--dim:#5f7090;--sun:#ffc928;--ice:#0f6bc4;--warn:#d63c30;--ok:#1f9d62;
-  --r:24px;--sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom);
+  --r:24px;--sat:env(safe-area-inset-top);--edge:max(12px,var(--sat));--sab:env(safe-area-inset-bottom);
   color-scheme:light;
 }
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -36,12 +36,12 @@ body{font:16px/1.5 Figtree,system-ui,-apple-system,sans-serif;overflow-x:clip;mi
   background:transparent}
 /* Ambiance : ciel du fond selon le moment de la journée et la météo à Saint-Andiol */
 body::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;background:linear-gradient(180deg,var(--sky1,#bfe6ff) 0%,var(--sky2,#f4fbff) 62%)}
-/* Derrière l'heure du téléphone : reste lisible si l'iPhone y écrit en blanc */
-body::after{content:"";position:fixed;left:0;right:0;top:0;height:var(--sat);z-index:30;background:#1c74c9}
+/* iOS 26 et suivants floutent le haut des applis installées, sauf si un élément fixe, pleine largeur, de couleur unie et de plus de 10 px touche le bord. Ne pas retirer ni affiner ce bandeau. */
+.top-edge{position:fixed;left:0;right:0;top:0;height:var(--edge);z-index:45;pointer-events:none;background-color:var(--sky1,#bfe6ff)}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 a{color:var(--ice)}
 .num{font-family:Fredoka,system-ui,sans-serif;font-variant-numeric:tabular-nums}
-.wrap{max-width:1100px;margin:0 auto;padding:calc(var(--sat) + 14px) 16px calc(96px + var(--sab))}
+.wrap{max-width:1100px;margin:0 auto;padding:calc(var(--edge) + 8px) 16px calc(96px + var(--sab))}
 
 /* En-tête */
 header{display:flex;align-items:center;gap:10px;margin-bottom:14px}
@@ -118,7 +118,7 @@ button.card:active{transform:scale(.985)}
 .seg button.on{background:var(--panel2);color:var(--ink);font-weight:600}
 
 /* Radar */
-.radar-box{position:relative;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:var(--bg2);height:calc(100dvh - 330px - var(--sat) - var(--sab));min-height:360px;margin-top:10px}
+.radar-box{position:relative;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:var(--bg2);height:calc(100dvh - 330px - var(--edge) - var(--sab));min-height:360px;margin-top:10px}
 #map{position:absolute;inset:0;background:#dcebf5}
 .basemap{filter:saturate(.55) brightness(1.06)}
 .leaflet-container{font:12px Figtree,sans-serif}
@@ -206,7 +206,7 @@ nav.tabs .in{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:10
 .sheet{position:fixed;inset:0;z-index:40;display:none}
 .sheet.open{display:block}
 .sheet .bd{position:absolute;inset:0;background:rgba(23,49,92,.35);animation:fadeIn .2s}
-.sheet .pane{position:absolute;left:0;right:0;bottom:0;top:calc(var(--sat) + 10px);margin:0 auto;max-width:720px;background:var(--bg2);border-radius:26px 26px 0 0;border:1px solid var(--line);
+.sheet .pane{position:absolute;left:0;right:0;bottom:0;top:calc(var(--edge) + 4px);margin:0 auto;max-width:720px;background:var(--bg2);border-radius:26px 26px 0 0;border:1px solid var(--line);
   overflow-y:auto;overscroll-behavior:contain;padding:0 16px calc(28px + var(--sab));animation:up .32s cubic-bezier(.2,.8,.2,1)}
 @keyframes up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}@keyframes fadeIn{from{opacity:0}}
 .sheet-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;padding:12px 0 10px;background:linear-gradient(var(--bg2) 75%,transparent)}
@@ -261,7 +261,7 @@ footer{margin-top:24px;font-size:12px;color:var(--dim);text-align:center}
 
 /* Écran d'accueil compact : les deux cartes tiennent sur un écran d'iPhone */
 @media(max-width:600px){
-  .wrap{padding-top:calc(var(--sat) + 8px)}
+  .wrap{padding-top:calc(var(--edge) + 4px)}
   header{margin-bottom:10px}
   header h1{font-size:23px}
   .icon-btn{width:40px;height:40px;border-radius:12px}
@@ -315,6 +315,7 @@ footer{margin-top:24px;font-size:12px;color:var(--dim);text-align:center}
 </style>
 </head>
 <body>
+<div class="top-edge" aria-hidden="true"></div>
 <div class="wrap">
   <header>
     <h1>Météo Maison<small id="updated">Chargement…</small></h1>
